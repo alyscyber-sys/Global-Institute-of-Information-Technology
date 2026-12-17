@@ -14,11 +14,11 @@
   --color-paper: #faf8f3;
   --color-surface: #ffffff;
   --color-line: #e3dfd4;
-  --color-brand: #0f3d2e;
-  --color-brand-hover: #0b2f23;
-  --color-brand-soft: #e7efe9;
-  --color-gold: #896013;
-  --color-gold-soft: #f6eedb;
+  --color-brand: #32145F;
+  --color-brand-hover: #250e44;
+  --color-brand-soft: #e7e6f3;
+  --color-gold: #F28C28;
+  --color-gold-soft: #fdf5e9;
   --color-danger: #a3271f;
   --color-danger-soft: #fbeceb;
   --color-ok: #1f6b45;
@@ -42,3 +42,137 @@ button:not(:disabled), a[href] { cursor: pointer; }
   .btn-secondary:hover { border-color: var(--color-brand); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; } }
+
+/* GIIT theme tokens: the same brand palette in both appearances. */
+:root { color-scheme: light; }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-ink: #f1edf8;
+  --color-muted: #b8adc9;
+  --color-paper: #12101a;
+  --color-surface: #1c1926;
+  --color-line: #393246;
+  --color-brand: #a98bd8;
+  --color-brand-hover: #c1a7e8;
+  --color-brand-soft: #30263f;
+  --color-gold: #F28C28;
+  --color-gold-soft: #3a2a1b;
+  --color-danger: #ff8e87;
+  --color-danger-soft: #422522;
+  --color-ok: #77d5a3;
+  --color-ok-soft: #1d382c;
+}
+:root[data-theme='dark'] body { background: var(--color-paper); color: var(--color-ink); }
+:root[data-theme='dark'] .bg-white,
+:root[data-theme='dark'] .bg-slate-50,
+:root[data-theme='dark'] .bg-slate-100 { background-color: var(--color-surface) !important; }
+:root[data-theme='dark'] .text-slate-900,
+:root[data-theme='dark'] .text-slate-800,
+:root[data-theme='dark'] .text-slate-700 { color: var(--color-ink) !important; }
+:root[data-theme='dark'] .text-slate-600,
+:root[data-theme='dark'] .text-slate-500,
+:root[data-theme='dark'] .text-slate-400 { color: var(--color-muted) !important; }
+:root[data-theme='dark'] .border-slate-100,
+:root[data-theme='dark'] .border-slate-200,
+:root[data-theme='dark'] .border-slate-300 { border-color: var(--color-line) !important; }
+:root[data-theme='dark'] input,
+:root[data-theme='dark'] select,
+:root[data-theme='dark'] textarea { color-scheme: dark; }
+
+/* GIIT dark appearance: normalize legacy neutral utility classes across every portal. */
+:root {
+  --giit-footer-bg: #281343;
+  --giit-footer-text: #f4eefb;
+  --giit-footer-muted: #d4c7e3;
+}
+:root[data-theme='dark'] {
+  --giit-footer-bg: #170e24;
+  --giit-footer-text: #f4eefb;
+  --giit-footer-muted: #cbbbdc;
+}
+:root[data-theme='dark'] body,
+:root[data-theme='dark'] #root { background-color: var(--color-paper); color: var(--color-ink); }
+:root[data-theme='dark'] [class~='bg-white'],
+:root[data-theme='dark'] [class~='bg-slate-50'],
+:root[data-theme='dark'] [class~='bg-slate-100'],
+:root[data-theme='dark'] [class~='bg-gray-50'],
+:root[data-theme='dark'] [class~='bg-gray-100'],
+:root[data-theme='dark'] [class~='bg-zinc-50'],
+:root[data-theme='dark'] [class~='bg-neutral-50'] { background-color: var(--color-surface) !important; }
+:root[data-theme='dark'] [class~='text-slate-900'],
+:root[data-theme='dark'] [class~='text-slate-800'],
+:root[data-theme='dark'] [class~='text-slate-700'],
+:root[data-theme='dark'] [class~='text-gray-900'],
+:root[data-theme='dark'] [class~='text-gray-800'],
+:root[data-theme='dark'] [class~='text-gray-700'],
+:root[data-theme='dark'] [class~='text-zinc-900'],
+:root[data-theme='dark'] [class~='text-neutral-900'] { color: var(--color-ink) !important; }
+:root[data-theme='dark'] [class~='text-slate-600'],
+:root[data-theme='dark'] [class~='text-slate-500'],
+:root[data-theme='dark'] [class~='text-slate-400'],
+:root[data-theme='dark'] [class~='text-gray-600'],
+:root[data-theme='dark'] [class~='text-gray-500'],
+:root[data-theme='dark'] [class~='text-zinc-500'] { color: var(--color-muted) !important; }
+:root[data-theme='dark'] [class~='border-slate-100'],
+:root[data-theme='dark'] [class~='border-slate-200'],
+:root[data-theme='dark'] [class~='border-slate-300'],
+:root[data-theme='dark'] [class~='border-gray-100'],
+:root[data-theme='dark'] [class~='border-gray-200'] { border-color: var(--color-line) !important; }
+:root[data-theme='dark'] .giit-admin { background: var(--color-paper) !important; color: var(--color-ink) !important; }
+.giit-site-footer { background: var(--giit-footer-bg); color: var(--giit-footer-muted); border-top: 4px solid #F28C28; }
+.giit-site-footer p, .giit-site-footer span { color: inherit; }
+.giit-site-footer .text-white { color: var(--giit-footer-text) !important; }
+.giit-site-footer button:hover { color: #F28C28 !important; }
+.giit-site-footer-bottom { border-color: rgb(255 255 255 / 18%); }
+
+/* Official GIIT logo artwork: swap the dark lettering for the light lettering on dark surfaces. */
+.giit-logo { display: block; flex: none; }
+.giit-logo-dark { display: none; }
+:root[data-theme='dark'] .giit-logo-light { display: none !important; }
+:root[data-theme='dark'] .giit-logo-dark { display: block !important; }
+.giit-logo-wrap[data-inverted='true'] .giit-logo-light { display: none !important; }
+.giit-logo-wrap[data-inverted='true'] .giit-logo-dark { display: block !important; }
+
+/* Dark mode coverage for legacy public-site and portal utility classes. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  background: #12101a;
+}
+:root[data-theme='dark'] body,
+:root[data-theme='dark'] #root,
+:root[data-theme='dark'] main,
+:root[data-theme='dark'] .min-h-screen { background-color: var(--color-paper); color: var(--color-ink); }
+:root[data-theme='dark'] [class*='bg-white'],
+:root[data-theme='dark'] [class*='bg-slate-'],
+:root[data-theme='dark'] [class*='bg-gray-'],
+:root[data-theme='dark'] [class*='bg-zinc-'],
+:root[data-theme='dark'] [class*='bg-neutral-'] { background-color: var(--color-surface) !important; }
+:root[data-theme='dark'] [class*='text-slate-9'],
+:root[data-theme='dark'] [class*='text-slate-8'],
+:root[data-theme='dark'] [class*='text-slate-7'],
+:root[data-theme='dark'] [class*='text-gray-9'],
+:root[data-theme='dark'] [class*='text-gray-8'],
+:root[data-theme='dark'] [class*='text-gray-7'],
+:root[data-theme='dark'] [class*='text-zinc-9'] { color: var(--color-ink) !important; }
+:root[data-theme='dark'] [class*='text-slate-6'],
+:root[data-theme='dark'] [class*='text-slate-5'],
+:root[data-theme='dark'] [class*='text-gray-6'],
+:root[data-theme='dark'] [class*='text-gray-5'],
+:root[data-theme='dark'] [class*='text-zinc-5'] { color: var(--color-muted) !important; }
+:root[data-theme='dark'] [class*='border-slate-'],
+:root[data-theme='dark'] [class*='border-gray-'],
+:root[data-theme='dark'] [class*='border-zinc-'] { border-color: var(--color-line) !important; }
+:root[data-theme='dark'] .bg-brand { background-color: #281b3a !important; }
+:root[data-theme='dark'] .text-brand { color: #c6a9ef !important; }
+:root[data-theme='dark'] .bg-brand-soft { background-color: #30263f !important; }
+:root[data-theme='dark'] .field,
+:root[data-theme='dark'] input,
+:root[data-theme='dark'] select,
+:root[data-theme='dark'] textarea { background-color: #211c2c !important; color: var(--color-ink) !important; border-color: var(--color-line) !important; }
+:root[data-theme='dark'] option { background: #211c2c; color: var(--color-ink); }
+:root[data-theme='dark'] .giit-site-footer { background: #170e24 !important; }
+.giit-logo { display: block; }
+
+/* Keep the supplied white-backed official logo legible in either theme. */
+.giit-header-logo, .giit-footer-logo { background: #fff !important; }
+.giit-header-logo img, .giit-footer-logo img { background: #fff; }

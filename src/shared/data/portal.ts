@@ -1,26 +1,117 @@
-// All records in this file are fictional demonstration fixtures.
-export const courses = [
- { code:'CSC 2201', name:'Database Management Systems', credits:4, lecturer:'Dr. David Kato', day:'Monday', time:'09:00 – 11:00', room:'Computing Block · Lab 2', kind:'Core', mark:78, grade:'A', points:5 },
- { code:'CSC 2202', name:'Software Engineering', credits:4, lecturer:'Dr. Grace Namara', day:'Monday', time:'14:00 – 16:00', room:'Lecture Theatre 3', kind:'Core', mark:72, grade:'B+', points:4.5 },
- { code:'CSC 2203', name:'Computer Networks', credits:3, lecturer:'Mr. James Okello', day:'Tuesday', time:'10:00 – 12:00', room:'Computing Block · Room 4', kind:'Core', mark:68, grade:'B', points:4 },
- { code:'MTH 2201', name:'Probability & Statistics', credits:3, lecturer:'Dr. Esther Auma', day:'Wednesday', time:'08:00 – 10:00', room:'Science Block · Room 12', kind:'Core', mark:81, grade:'A', points:5 },
- { code:'CSC 2204', name:'Human–Computer Interaction', credits:3, lecturer:'Ms. Ruth Nambi', day:'Thursday', time:'11:00 – 13:00', room:'Computing Block · Studio', kind:'Elective', mark:75, grade:'A', points:5 },
- { code:'BUS 2201', name:'Technology Entrepreneurship', credits:3, lecturer:'Mr. Paul Ssemanda', day:'Friday', time:'09:00 – 11:00', room:'Business Block · Room 6', kind:'Elective', mark:70, grade:'B+', points:4.5 },
-]
-export const invoices = [
- {id:'INV-2026-02481',description:'Semester II tuition',amount:2450000,paid:1500000,due:'31 Mar 2026'},
- {id:'INV-2026-02482',description:'Functional fees',amount:350000,paid:350000,due:'28 Feb 2026'},
- {id:'INV-2026-02483',description:'Library & ICT services',amount:150000,paid:150000,due:'28 Feb 2026'},
-]
-export const students = [
- {id:'VHU/2024/0312',name:'Amina Nakato',programme:'BSc Computer Science',year:2},
- {id:'VHU/2024/0313',name:'Daniel Mugisha',programme:'BSc Computer Science',year:2},
- {id:'VHU/2024/0314',name:'Sarah Achieng',programme:'BSc Software Engineering',year:2},
- {id:'VHU/2024/0315',name:'Brian Ssekitoleko',programme:'BSc Computer Science',year:2},
- {id:'VHU/2024/0316',name:'Esther Atim',programme:'BSc Computer Science',year:2},
-]
-export const books = [
- {id:'BK-041',title:'Database System Concepts',author:'Silberschatz, Korth & Sudarshan',shelf:'QA 76.9 · Level 2',available:true},
- {id:'BK-042',title:'Software Engineering',author:'Ian Sommerville',shelf:'QA 76.75 · Level 2',available:true},
- {id:'BK-043',title:'Computer Networks',author:'Andrew S. Tanenbaum',shelf:'TK 5105 · Level 2',available:false},
-]
+/** Portal / course-catalog data from the GIIT backend — fetched via API, fails closed if unavailable. */
+
+import { giitApi } from '@/shared/api'
+import { ApiError } from '@/shared/api'
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
+
+// Generic fetch that throws ApiError on network/4xx/5xx instead of crashing
+async function fetchJson<T>(path: string): Promise<T> {
+  const res = await giitApi.get<T>(path)
+  return res
+}
+
+export interface Course {
+  code: string
+  title: string
+  credits: number
+  department: string
+  level: 'Undergraduate' | 'Postgraduate' | 'Diploma' | 'Certificate'
+  semester: string
+  mode: 'Day' | 'Evening' | 'Weekend' | 'Distance'
+  prerequisites?: string[]
+  coRequirements?: string[]
+}
+
+export interface TimetableSlot {
+  courseCode: string
+  day: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday'
+  startTime: string
+  endTime: string
+  room: string
+}
+
+export interface Invoice {
+  id: string
+  reference: string
+  studentId: string
+  amountUgx: number
+  status: 'pending' | 'paid' | 'overdue' | 'writeoff'
+  dueDate: string
+  createdAt: string
+}
+
+export interface LibraryBook {
+  isbn: string
+  title: string
+  author: string
+  availableCopies: number
+  totalCopies: number
+  location: string
+}
+
+export interface SupportTicket {
+  id: string
+  title: string
+  category: 'general' | 'academic' | 'billing' | 'technical' | 'other'
+  status: 'open' | 'in-progress' | 'resolved' | 'closed'
+  createdAt: string
+  resolvedAt?: string
+}
+
+/** All courses in the catalogue — throws ApiError if backend is unreachable. */
+export async function getCourses(): Promise<Course[]> {
+  try {
+    const data = await fetchJson<{ courses: Course[] }>('/courses')
+    return data.courses
+  } catch (e) {
+    if (e instanceof ApiError) throw e
+    throw new ApiError('The GIIT portal service is temporarily unavailable.', 0, 'NETWORK_ERROR')
+  }
+}
+
+/** Timetable / schedule for a given semester — throws ApiError if backend is unreachable. */
+export async function getTimetable(semester: string): Promise<TimetableSlot[]> {
+  try {
+    const data = await fetchJson<{ timetable: TimetableSlot[] }>(`/timetable?semester=${semester}`)
+    return data.timetable
+  } catch (e) {
+    if (e instanceof ApiError) throw e
+    throw new ApiError('The GIIT portal service is temporarily unavailable.', 0, 'NETWORK_ERROR')
+  }
+}
+
+/** Student invoices — throws ApiError if backend is unreachable. */
+export async function getInvoices(): Promise<Invoice[]> {
+  try {
+    const data = await fetchJson<{ invoices: Invoice[] }>('/invoices')
+    return data.invoices
+  } catch (e) {
+    if (e instanceof ApiError) throw e
+    throw new ApiError('The GIIT portal service is temporarily unavailable.', 0, 'NETWORK_ERROR')
+  }
+}
+
+/** Library holdings — throws ApiError if backend is unreachable. */
+export async function getLibraryBooks(): Promise<LibraryBook[]> {
+  try {
+    const data = await fetchJson<{ books: LibraryBook[] }>('/library/books')
+    return data.books
+  } catch (e) {
+    if (e instanceof ApiError) throw e
+    throw new ApiError('The GIIT portal service is temporarily unavailable.', 0, 'NETWORK_ERROR')
+  }
+}
+
+/** Support tickets — throws ApiError if backend is unreachable. */
+export async function getSupportTickets(): Promise<SupportTicket[]> {
+  try {
+    const data = await fetchJson<{ tickets: SupportTicket[] }>('/support/tickets')
+    return data.tickets
+  } catch (e) {
+    if (e instanceof ApiError) throw e
+    throw new ApiError('The GIIT portal service is temporarily unavailable.', 0, 'NETWORK_ERROR')
+  }
+}
+
+export type { Course, TimetableSlot, Invoice, LibraryBook, SupportTicket }

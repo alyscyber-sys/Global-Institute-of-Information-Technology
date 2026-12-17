@@ -1,219 +1,91 @@
 import React, { useState } from 'react'
-import { ArrowRight, Search } from 'lucide-react'
+import { ArrowRight, Search, GraduationCap, BookOpen, FlaskConical, CalendarDays, Newspaper, Users, Laptop, Building2, ChevronRight } from 'lucide-react'
 import { SiteHeader } from '../shared/components/SiteHeader'
 import { SiteFooter } from '../shared/components/SiteFooter'
 import { Navigate } from '../shared/navigation'
-import { institution, news, events, programmes } from '../shared/data/institution'
 
-type Props = Partial<typeof args> & {
-  onNavigate?: Navigate
-  onSearchProgrammes?: (query: string) => void
-}
+type Props = Partial<typeof args> & { onNavigate?: Navigate; onSearchProgrammes?: (query: string) => void }
 
-export default function Home(props: Props) {
-  const { notice, showNotice, admissionsOpen, onNavigate, onSearchProgrammes } = { ...args, ...props }
-  const [query, setQuery] = useState('')
+const schools = [
+ {name:'Computing & Information Technology', short:'Computing & IT', icon:Laptop, areas:['Computer Science','Software Engineering','Information Systems','Cybersecurity','Data Science']},
+ {name:'Engineering & Technology',short:'Engineering',icon:Building2,areas:['Computer Engineering','Telecommunications','Electrical Engineering','Network Engineering']},
+ {name:'Business & Management',short:'Business',icon:Users,areas:['Business Administration','Accounting','Finance','Entrepreneurship','Project Management']},
+ {name:'Digital Media & Innovation',short:'Digital Media',icon:BookOpen,areas:['Multimedia','UI/UX Design','Digital Marketing','Creative Technology']},
+ {name:'Applied Sciences & Research',short:'Applied Sciences',icon:FlaskConical,areas:['Artificial Intelligence','Applied Mathematics','Scientific Computing','Research']}
+]
 
-  return (
-    <div className="min-h-full bg-paper text-ink">
-      {showNotice && (
-        <div role="status" className="bg-gold-soft px-4 py-2 text-center text-sm text-ink">
-          <span className="font-semibold">Notice · </span>
-          {notice}
-        </div>
-      )}
-      <SiteHeader active="home" onNavigate={onNavigate} />
-
-      {/* Hero: who we are, and the two things most visitors come to do */}
-      <section className="relative">
-        <img src={HERO} alt="Students walking across the main campus" className="h-[520px] w-full object-cover sm:h-[560px]" />
-        <div className="absolute inset-0 bg-ink/55" />
-        <div className="absolute inset-0">
-          <div className="mx-auto flex h-full max-w-7xl flex-col justify-end px-4 pb-12 sm:px-6 sm:pb-16">
-            <h1 className="max-w-3xl font-serif text-4xl font-semibold leading-[1.1] text-white sm:text-6xl">
-              Knowledge that serves Uganda and the region.
-            </h1>
-            <p className="mt-4 max-w-xl text-base text-white/85 sm:text-lg">
-              Explore {programmes.length} demonstration programmes across eight colleges. An original, configurable university experience.
-            </p>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                onSearchProgrammes?.(query)
-                onNavigate?.('programmes')
-              }}
-              className="mt-8 flex w-full max-w-xl flex-col gap-2 sm:flex-row"
-            >
-              <label className="relative flex-1">
-                <span className="sr-only">Search programmes</span>
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search programmes, e.g. Nursing"
-                  className="w-full rounded-md border-0 bg-white py-3 pl-10 pr-3 text-sm text-ink outline-none ring-2 ring-transparent focus:ring-gold"
-                />
-              </label>
-              <button className="whitespace-nowrap rounded-md bg-gold px-5 py-3 text-sm font-semibold text-white hover:bg-gold/90">
-                Find a programme
-              </button>
-            </form>
-          </div>
-        </div>
-      </section>
-
-      {/* Audience paths: a plain row of links, not tiles */}
-      <section className="border-b border-line bg-surface">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 divide-y divide-line px-4 sm:grid-cols-2 sm:divide-y-0 sm:px-6 lg:grid-cols-4 lg:divide-x">
-          {paths.map((p) => (
-            <button
-              key={p.title}
-              onClick={() => p.to && onNavigate?.(p.to)}
-              className="group flex items-start justify-between gap-4 py-5 text-left sm:px-5 lg:first:pl-0"
-            >
-              <span>
-                <span className="block font-semibold text-ink group-hover:text-brand">{p.title}</span>
-                <span className="mt-1 block text-sm text-muted">{p.body}</span>
-              </span>
-              <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand" />
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* Admissions: sequential, so a dated timeline */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-20">
-        <div className="grid gap-10 lg:grid-cols-[1fr_1.6fr]">
-          <div>
-            <h2 className="font-serif text-3xl font-semibold sm:text-4xl">August 2026 intake</h2>
-            <p className="mt-3 max-w-md text-muted">
-              {admissionsOpen
-                ? 'Applications are open. Apply online, pay the application fee by mobile money or bank, and track your decision from your applicant account.'
-                : 'Applications open on 1 April 2026. Create an applicant account now to be notified the moment they do.'}
-            </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <button onClick={() => onNavigate?.('admissions')} className="whitespace-nowrap rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover">
-                {admissionsOpen ? 'Start an application' : 'Create applicant account'}
-              </button>
-              <button onClick={() => onNavigate?.('programmes')} className="whitespace-nowrap rounded-md border border-line bg-surface px-5 py-2.5 text-sm font-semibold text-ink hover:border-brand">
-                Entry requirements
-              </button>
-            </div>
-          </div>
-          <ol className="relative border-l border-line">
-            {timeline.map((t) => (
-              <li key={t.title} className="relative pb-7 pl-6 last:pb-0">
-                <span className={`absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full ${t.done ? 'bg-brand' : 'border-2 border-brand bg-paper'}`} />
-                <p className="text-sm font-medium text-gold">{t.date}</p>
-                <p className="mt-0.5 font-semibold">{t.title}</p>
-                <p className="mt-1 text-sm text-muted">{t.body}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-      {/* Research feature */}
-      <section className="bg-brand text-white">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:py-20">
-          <img src={RESEARCH} alt="Researchers examining plant samples" className="aspect-[4/3] w-full rounded-lg object-cover" />
-          <div>
-            <h2 className="font-serif text-3xl font-semibold sm:text-4xl">Research with a field address</h2>
-            <p className="mt-4 max-w-lg text-white/80">
-              From soil health in the Lake Victoria basin to maternal-health systems in rural districts, our researchers work where the questions are.
-            </p>
-            <dl className="mt-8 grid max-w-md grid-cols-2 gap-6 border-t border-white/20 pt-6">
-              <div>
-                <dt className="text-sm text-white/70">Illustrative funding, 2025</dt>
-                <dd className="mt-1 font-serif text-3xl font-semibold">USD 38m</dd>
-              </div>
-              <div>
-                <dt className="text-sm text-white/70">Illustrative publications</dt>
-                <dd className="mt-1 font-serif text-3xl font-semibold">2,140</dd>
-              </div>
-            </dl>
-            <button onClick={() => onNavigate?.('research')} className="mt-8 inline-flex items-center gap-2 whitespace-nowrap text-sm font-semibold text-white underline-offset-4 hover:underline">
-              Explore research centres <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* News + events */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-20">
-        <div className="grid gap-12 lg:grid-cols-[1.6fr_1fr]">
-          <div>
-            <div className="flex items-baseline justify-between border-b border-ink pb-3">
-              <h2 className="font-serif text-2xl font-semibold">News</h2>
-              <button onClick={() => onNavigate?.('news')} className="text-sm font-medium text-brand hover:underline">All news</button>
-            </div>
-            <ul>
-              {news.map((n) => (
-                <li key={n.title} className="border-b border-line py-5">
-                  <p className="text-xs text-muted">
-                    <span className="font-semibold text-gold">{n.tag}</span> · {n.date}
-                  </p>
-                  <button onClick={() => onNavigate?.('news', n.title)} className="mt-1.5 block text-left font-serif text-xl font-semibold leading-snug hover:text-brand">{n.title}</button>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <div className="flex items-baseline justify-between border-b border-ink pb-3">
-              <h2 className="font-serif text-2xl font-semibold">Events</h2>
-              <button onClick={() => onNavigate?.('calendar')} className="text-sm font-medium text-brand hover:underline">Calendar</button>
-            </div>
-            <ul>
-              {events.map((e) => (
-                <li key={e.title} className="flex gap-4 border-b border-line py-5">
-                  <div className="w-12 shrink-0 text-center">
-                    <p className="font-serif text-2xl font-semibold leading-none text-brand">{e.day}</p>
-                    <p className="mt-1 text-xs uppercase text-muted">{e.month}</p>
-                  </div>
-                  <div>
-                    <p className="font-semibold leading-snug">{e.title}</p>
-                    <p className="mt-1 text-sm text-muted">{e.place}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <SiteFooter onNavigate={onNavigate} />
+export default function Home({onNavigate,onSearchProgrammes}:Props) {
+ const [query,setQuery]=useState('')
+ const [finder,setFinder]=useState('Prospective student')
+ const [keyword,setKeyword]=useState('')
+ const submitSearch=(e:React.FormEvent)=>{e.preventDefault();onSearchProgrammes?.(query);onNavigate?.('programmes')}
+ const findInfo=()=>{ if(finder==='Prospective student') onNavigate?.('admissions'); else if(finder==='Current student'||finder==='Staff member') onNavigate?.('portal'); else if(finder==='Researcher or partner') onNavigate?.('research'); else onNavigate?.('contact',keyword) }
+ return <div className="min-h-screen bg-paper text-ink">
+  <SiteHeader active="home" onNavigate={onNavigate}/>
+  <section className="giit-home-hero relative isolate min-h-[570px] overflow-hidden sm:min-h-[640px]">
+   <img src={HERO} alt="University students walking through a green campus" className="absolute inset-0 -z-20 h-full w-full object-cover"/>
+   <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#170d2a]/95 via-[#211238]/75 to-[#211238]/20"/>
+   <div className="mx-auto flex min-h-[570px] max-w-7xl flex-col justify-center px-4 py-16 sm:min-h-[640px] sm:px-8">
+    <p className="text-xs font-bold uppercase tracking-[.24em] text-[#F28C28]">Global Institute of Information Technology · Kampala</p>
+    <h1 className="mt-5 max-w-4xl font-serif text-4xl font-semibold leading-[1.08] text-white sm:text-6xl lg:text-7xl">Learn boldly.<br/><span className="text-[#F28C28]">Build what’s next.</span></h1>
+    <p className="mt-6 max-w-2xl text-base leading-7 text-white/85 sm:text-lg">A technology-driven university community connecting knowledge, practical skills, research and the opportunities shaping tomorrow.</p>
+    <div className="mt-8 flex flex-wrap gap-3">
+     <button onClick={()=>onNavigate?.('programmes')} className="inline-flex items-center gap-3 rounded-md bg-[#F28C28] px-6 py-3.5 text-sm font-bold text-white shadow-lg hover:bg-[#df7616]">Explore study areas <ArrowRight size={17}/></button>
+     <button onClick={()=>onNavigate?.('admissions')} className="rounded-md border border-white/60 bg-white/10 px-6 py-3.5 text-sm font-semibold text-white backdrop-blur hover:bg-white/20">Admissions information</button>
     </div>
-  )
+    <form onSubmit={submitSearch} className="mt-10 flex max-w-2xl flex-col gap-2 rounded-xl bg-white p-2 shadow-2xl sm:flex-row">
+     <label className="flex min-w-0 flex-1 items-center gap-3 px-3"><Search className="h-5 w-5 shrink-0 text-[#32145F]"/><span className="sr-only">Search study areas and programmes</span><input value={query} onChange={e=>setQuery(e.target.value)} className="w-full border-0 bg-transparent py-3 text-sm text-slate-900 outline-none placeholder:text-slate-500" placeholder="What would you like to study?"/></label>
+     <button className="rounded-md bg-[#32145F] px-6 py-3 text-sm font-semibold text-white">Search programmes</button>
+    </form>
+   </div>
+  </section>
+  <section className="border-b border-line bg-surface">
+   <div className="mx-auto grid max-w-7xl divide-y divide-line px-4 sm:grid-cols-2 sm:divide-y-0 sm:px-8 lg:grid-cols-4 lg:divide-x">
+    {[
+     {title:'Future students',body:'Explore study areas and admission guidance',icon:GraduationCap,to:'programmes' as const},
+     {title:'Current students',body:'Access learning and campus services',icon:BookOpen,to:'portal' as const},
+     {title:'Staff & faculty',body:'Open your institutional workspace',icon:Users,to:'portal' as const},
+     {title:'Research & partnerships',body:'Connect ideas, expertise and impact',icon:FlaskConical,to:'research' as const}
+    ].map(x=><button key={x.title} onClick={()=>onNavigate?.(x.to)} className="group flex items-center gap-4 py-6 text-left sm:px-5 lg:first:pl-0"><span className="rounded-lg bg-brand-soft p-3 text-brand"><x.icon size={22}/></span><span className="min-w-0 flex-1"><span className="block font-semibold">{x.title}</span><span className="mt-1 block text-sm text-muted">{x.body}</span></span><ChevronRight className="h-4 w-4 text-muted group-hover:text-brand"/></button>)}
+   </div>
+  </section>
+  <section className="mx-auto max-w-7xl px-4 py-16 sm:px-8 lg:py-20">
+   <div className="flex flex-wrap items-end justify-between gap-5"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#F28C28]">Discover GIIT</p><h2 className="mt-3 font-serif text-3xl font-semibold sm:text-4xl">Explore our academic communities</h2><p className="mt-3 max-w-2xl text-muted">Explore the proposed academic schools and subject areas shaping GIIT’s academic vision.</p></div><button onClick={()=>onNavigate?.('programmes')} className="inline-flex items-center gap-2 text-sm font-semibold text-brand hover:underline">Explore study areas <ArrowRight size={16}/></button></div>
+   <div className="mt-9 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    {schools.map((s,i)=><button key={s.name} onClick={()=>onNavigate?.('programmes',s.name)} className="group rounded-xl border border-line bg-surface p-6 text-left transition hover:-translate-y-1 hover:border-brand hover:shadow-lg"><div className="flex items-center justify-between"><span className="rounded-lg bg-brand-soft p-3 text-brand"><s.icon size={24}/></span><span className="text-xs font-semibold text-muted">0{i+1}</span></div><h3 className="mt-5 font-serif text-xl font-semibold group-hover:text-brand">{s.name}</h3><ul className="mt-4 flex flex-wrap gap-2">{s.areas.slice(0,4).map(a=><li key={a} className="rounded-full border border-line px-2.5 py-1 text-xs text-muted">{a}</li>)}</ul><span className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-brand">Explore areas <ArrowRight size={15}/></span></button>)}
+   </div>
+   <p className="mt-5 text-xs leading-5 text-muted">Academic schools and subject areas shown are part of GIIT’s proposed academic framework. They are not represented as accredited or currently open programmes. Official programme availability will be published by the Academic Registry.</p>
+  </section>
+  <section className="border-y border-line bg-surface">
+   <div className="mx-auto grid max-w-7xl gap-8 px-4 py-14 sm:px-8 lg:grid-cols-2">
+    <div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#F28C28]">Flexible learning</p><h2 className="mt-3 font-serif text-3xl font-semibold">Study around your goals and schedule.</h2><p className="mt-4 text-sm leading-7 text-muted">GIIT's public information describes day, evening, weekend, face-to-face, blended online and self-study options. Availability depends on the specific programme, campus and intake; confirm the approved delivery mode with Admissions before applying.</p><div className="mt-5 flex flex-wrap gap-2">{['Day','Evening','Weekend','Face-to-face','Blended online','Self-study'].map(x=><span key={x} className="rounded-full border border-line bg-paper px-3 py-1.5 text-xs font-medium">{x}</span>)}</div></div>
+    <div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#F28C28]">Find GIIT</p><h2 className="mt-3 font-serif text-3xl font-semibold">Campus and study locations.</h2><div className="mt-5 grid gap-3 sm:grid-cols-2"><article className="rounded-xl border border-line bg-paper p-5"><Building2 className="text-brand"/><h3 className="mt-3 font-semibold">Kampala</h3><p className="mt-2 text-sm leading-6 text-muted">Haruna Towers, Wandegeya, Kampala.</p></article><article className="rounded-xl border border-line bg-paper p-5"><Building2 className="text-brand"/><h3 className="mt-3 font-semibold">Jinja</h3><p className="mt-2 text-sm leading-6 text-muted">Light Arcade, Plot 80, Main Street, Jinja City.</p></article></div><button onClick={()=>onNavigate?.('contact')} className="mt-5 text-sm font-semibold text-brand">Campus information & contacts <ArrowRight size={15} className="inline"/></button></div>
+   </div>
+  </section>
+  <section className="bg-brand text-white">
+   <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-16 sm:px-8 lg:grid-cols-2 lg:py-20">
+    <div className="order-2 lg:order-1"><p className="text-xs font-bold uppercase tracking-[.2em] text-[#F28C28]">Research · Innovation · Enterprise</p><h2 className="mt-3 font-serif text-3xl font-semibold sm:text-4xl">Ideas with the power to make a difference.</h2><p className="mt-5 max-w-xl leading-7 text-white/75">GIIT’s vision brings technology, applied science and enterprise together to address real challenges. Discover our research ambitions, innovation culture and opportunities to collaborate.</p><button onClick={()=>onNavigate?.('research')} className="mt-7 inline-flex items-center gap-2 rounded-md border border-white/40 px-5 py-3 text-sm font-semibold hover:bg-white/10">Discover research at GIIT <ArrowRight size={16}/></button></div>
+    <img src={RESEARCH} alt="Research and innovation in a modern laboratory" className="order-1 aspect-[5/4] w-full rounded-xl object-cover lg:order-2"/>
+   </div>
+  </section>
+  <section className="mx-auto max-w-7xl px-4 py-16 sm:px-8 lg:py-20">
+   <div className="grid gap-10 lg:grid-cols-[.85fr_1.15fr]">
+    <div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#F28C28]">Your next step</p><h2 className="mt-3 font-serif text-3xl font-semibold sm:text-4xl">Find the information you need.</h2><p className="mt-4 leading-7 text-muted">Tell us what brings you to GIIT and we’ll take you to the most relevant information and services.</p><div className="mt-7 rounded-xl border border-line bg-surface p-5"><label className="text-sm font-semibold" htmlFor="giit-audience">I am a…</label><select id="giit-audience" value={finder} onChange={e=>setFinder(e.target.value)} className="field mt-2"><option>Prospective student</option><option>Current student</option><option>Staff member</option><option>Researcher or partner</option><option>Visitor</option></select><label className="mt-4 block text-sm font-semibold" htmlFor="giit-finder-query">What are you looking for? (optional)</label><input id="giit-finder-query" value={keyword} onChange={e=>setKeyword(e.target.value)} className="field mt-2" placeholder="e.g. entry requirements, research, contact"/><button onClick={findInfo} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md bg-brand px-4 py-3 text-sm font-semibold text-white">Find information <ArrowRight size={16}/></button></div></div>
+    <div className="grid gap-4 sm:grid-cols-2">
+     {[{title:'Admissions & how to apply',body:'Application steps, eligibility guidance and applicant support.',icon:GraduationCap,to:'admissions' as const},{title:'Programmes & study areas',body:'Explore the proposed academic structure and published offerings.',icon:BookOpen,to:'programmes' as const},{title:'University news',body:'Institutional announcements, community stories and updates.',icon:Newspaper,to:'news' as const},{title:'Events & academic calendar',body:'Find upcoming university activities and important dates.',icon:CalendarDays,to:'calendar' as const}].map(x=><button key={x.title} onClick={()=>onNavigate?.(x.to)} className="rounded-xl border border-line bg-surface p-6 text-left transition hover:border-brand hover:shadow-md"><x.icon className="h-7 w-7 text-brand"/><h3 className="mt-4 font-serif text-xl font-semibold">{x.title}</h3><p className="mt-2 text-sm leading-6 text-muted">{x.body}</p><span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-brand">Learn more <ArrowRight size={15}/></span></button>)}
+    </div>
+   </div>
+  </section>
+  <section className="border-y border-line bg-surface">
+   <div className="mx-auto grid max-w-7xl gap-8 px-4 py-14 sm:px-8 md:grid-cols-2">
+    <div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#F28C28]">Happening at GIIT</p><h2 className="mt-3 font-serif text-2xl font-semibold">University news & stories</h2><p className="mt-3 text-sm leading-6 text-muted">Official announcements and campus stories will appear here as they are published by the university communications team.</p><button onClick={()=>onNavigate?.('news')} className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-brand">Visit news centre <ArrowRight size={15}/></button></div>
+    <div className="rounded-xl border border-dashed border-line bg-paper p-7"><Newspaper className="h-8 w-8 text-muted"/><h3 className="mt-3 font-semibold">News centre is being prepared</h3><p className="mt-2 text-sm text-muted">No unverified announcements or events are displayed as official GIIT news.</p></div>
+   </div>
+  </section>
+  <SiteFooter onNavigate={onNavigate}/>
+ </div>
 }
-
-export const args = {
-  showNotice: true,
-  notice: 'Semester II examination timetables are now published in the student portal.',
-  admissionsOpen: false,
-}
-
-export const argTypes = {
-  showNotice: { control: 'boolean' },
-  notice: { control: 'text' },
-  admissionsOpen: { control: 'boolean' },
-}
-
-const HERO = 'https://cdn.magicpatterns.com/patterns/generated-images/ba9b45ff-a547-40da-b842-bdf078f5c36f.jpg'
-const RESEARCH = 'https://cdn.magicpatterns.com/patterns/generated-images/6ba6c07b-2a92-468c-9c56-a4df758b540e.jpg'
-
-const paths: { title: string; body: string; to?: 'programmes' | 'portal' | 'research' }[] = [
-  { title: 'Prospective students', body: 'Programmes, requirements and fees', to: 'programmes' },
-  { title: 'Current students', body: 'Registration, results, fees', to: 'portal' },
-  { title: 'Staff', body: 'Teaching, HR and staff services', to: 'portal' },
-  { title: 'Partners & researchers', body: 'Collaborate, fund or visit', to: 'research' },
-]
-
-const timeline = [
-  { date: '1 Apr 2026', title: 'Applications open', body: 'Government-sponsored and private entry, all levels.', done: false },
-  { date: '30 Jun 2026', title: 'Application deadline', body: 'Supporting documents must be uploaded by this date.', done: false },
-  { date: '20 Jul 2026', title: 'Admission lists published', body: 'Decisions appear in your applicant account and by SMS.', done: false },
-  { date: '10 Aug 2026', title: 'Registration & orientation', body: 'Accept your offer, pay the first instalment and register.', done: false },
-]
-
-// Keep the institution import in use for tenants that override copy.
-void institution
+export const args={showNotice:false,notice:'',admissionsOpen:false}
+export const argTypes={showNotice:{control:'boolean'},notice:{control:'text'},admissionsOpen:{control:'boolean'}}
+const HERO='/images/official-campus/giit-computer-lab.jpg'
+const RESEARCH='https://cdn.magicpatterns.com/patterns/generated-images/6ba6c07b-2a92-468c-9c56-a4df758b540e.jpg'

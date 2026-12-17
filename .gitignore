@@ -1,20 +1,35 @@
-node_modules
-dist
+node_modules/
+dist/
 *.local
 .DS_Store
 
-# Local files and secrets
-node_modules/
-dist/
+# Secrets and machine-specific environment files
 .env
 .env.*
 !.env.example
-.remember/
+server/.env
+server/.env.*
+!server/.env.example
 
-# Local files and secrets
-node_modules/
-dist/
-.env
-.env.*
-!.env.example
+# Private uploads and local runtime data
+server/private-uploads/
+logs/
+memory/
 .remember/
+*.log
+
+# Local backups and reference captures
+*.bak
+*.bak-*
+*.before-*
+*.pre-*
+mak-reference-*.html
+
+# Editor and operating-system files
+.vscode/
+.idea/
+Thumbs.db
+
+# Generated local build-check output
+server/library-build-check.txt
+public/images/giit-logo-upload.b64

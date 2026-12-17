@@ -1,15 +1,14 @@
 import React from 'react'
 
-/** Placeholder institutional mark: an original monogram, replaceable per tenant. */
-export function Crest({ size = 40, inverted = false }: { size?: number; inverted?: boolean }) {
+/** Official GIIT logo artwork, used consistently across the public website and portals. */
+export function Crest({ size = 40 }: { size?: number; inverted?: boolean }) {
   return (
-    <span
-      style={{ width: size, height: size }}
-      className={`grid shrink-0 place-items-center rounded-md font-serif font-bold ${
-        inverted ? 'bg-white text-brand' : 'bg-brand text-white'
-      }`}
-    >
-      <span style={{ fontSize: size * 0.38 }}>VH</span>
-    </span>
+    <img
+      src="/images/giit-logo-source.jpg"
+      alt="Global Institute of Information Technology"
+      className="giit-logo block h-auto shrink-0 object-contain"
+      style={{ height: size, width: 'auto', maxWidth: 'min(100%, 360px)' }}
+      loading="eager"
+    />
   )
 }

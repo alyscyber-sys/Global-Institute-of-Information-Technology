@@ -1,6 +1,5 @@
-import React, { useState } from 'react'
+﻿import React, { useState } from 'react'
 import { Menu, Search, X } from 'lucide-react'
-import { institution } from '../data/institution'
 import { Crest } from './Crest'
 import { Navigate, Route } from '../navigation'
 
@@ -12,12 +11,8 @@ type Props = {
 export function SiteHeader({ active = 'home', onNavigate }: Props) {
   const [open, setOpen] = useState(false)
   const links: { id: Route; label: string; to?: Route }[] = [
-    { id: 'about', label: 'About' },
-    { id: 'programmes', label: 'Programmes', to: 'programmes' },
-    { id: 'admissions', label: 'Admissions' },
-    { id: 'research', label: 'Research' },
-    { id: 'news', label: 'News & events' },
-    { id: 'contact', label: 'Contact' },
+    { id: 'about', label: 'Information Centre' },
+    { id: 'alumni', label: 'Alumni' },
   ]
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur">
@@ -25,7 +20,7 @@ export function SiteHeader({ active = 'home', onNavigate }: Props) {
         <div className="mx-auto flex max-w-7xl items-center justify-end gap-6 px-6 py-1.5">
           <button onClick={() => onNavigate?.('portal')} className="hover:text-white">Students</button>
           <button onClick={() => onNavigate?.('portal')} className="hover:text-white">Staff</button>
-          <button onClick={() => onNavigate?.('about', 'Alumni')} className="hover:text-white">Alumni</button>
+          <button onClick={() => onNavigate?.('alumni')} className="hover:text-white">Alumni</button>
           <button onClick={() => onNavigate?.('portal')} className="hover:text-white">Library</button>
           <button onClick={() => onNavigate?.('portal')} className="font-medium text-white hover:underline">
             Portal sign in
@@ -34,11 +29,7 @@ export function SiteHeader({ active = 'home', onNavigate }: Props) {
       </div>
       <div className="mx-auto flex max-w-7xl items-center gap-6 px-4 py-3 sm:px-6">
         <button onClick={() => onNavigate?.('home')} className="flex items-center gap-3 text-left">
-          <Crest />
-          <span className="leading-tight">
-            <span className="block font-serif text-base sm:text-lg font-semibold text-ink">{institution.name}</span>
-            <span className="block text-xs text-muted">{institution.city}</span>
-          </span>
+          <span className="giit-header-logo inline-flex rounded-md bg-white p-1"><Crest size={48} /></span>
         </button>
         <nav className="ml-auto hidden items-center gap-1 lg:flex">
           {links.map((l) => (
@@ -54,9 +45,6 @@ export function SiteHeader({ active = 'home', onNavigate }: Props) {
           ))}
           <button onClick={() => onNavigate?.('programmes')} aria-label="Search programmes" className="rounded-md p-2 text-ink/70 hover:bg-brand-soft hover:text-brand">
             <Search className="h-4 w-4" />
-          </button>
-          <button onClick={() => onNavigate?.('admissions')} className="ml-2 whitespace-nowrap rounded-md bg-gold px-4 py-2 text-sm font-semibold text-white hover:bg-gold/90">
-            Apply now
           </button>
         </nav>
         <button
@@ -81,17 +69,10 @@ export function SiteHeader({ active = 'home', onNavigate }: Props) {
               {l.label}
             </button>
           ))}
-          <div className="mt-4 flex gap-3">
-            <button onClick={() => onNavigate?.('admissions')} className="flex-1 rounded-md bg-gold py-2.5 text-sm font-semibold text-white">Apply now</button>
-            <button
-              onClick={() => onNavigate?.('portal')}
-              className="flex-1 rounded-md border border-brand py-2.5 text-sm font-semibold text-brand"
-            >
-              Portal sign in
-            </button>
-          </div>
+          <button onClick={() => onNavigate?.('portal')} className="mt-4 w-full rounded-md border border-brand py-2.5 text-sm font-semibold text-brand">Portal sign in</button>
         </nav>
       )}
     </header>
   )
 }
+
