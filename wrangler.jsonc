@@ -2,7 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "global-institute-of-information-technology",
   "main": "worker.ts",
-  "compatibility_date": "2026-12-18",
+  "compatibility_date": "2026-12-17",
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
