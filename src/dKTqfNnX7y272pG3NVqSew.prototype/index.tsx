@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react'
+﻿import React, { useEffect, useState } from 'react'
 import Home from '../nkeNnTr4Shk7qioAkXEopW.frame'
 import Programmes from '../fjmFuXbGKxtMUcbF9STy9b.frame'
 import ProgrammeDetail from '../smtCE3asKoTexikgQVttUk.frame'
@@ -37,15 +37,53 @@ export default function Prototype(props: Partial<typeof args> & { start?: string
  const [query,setQuery] = useState(''); const [code,setCode] = useState('BSCS')
  const [section,setSection] = useState('about'); const [context,setContext] = useState('')
  const [registered,setRegistered] = useState(false); const [selected,setSelected] = useState<string[] | undefined>()
+ const routeMap: Partial<Record<Route,string>> = {home:'nkeNnTr4Shk7qioAkXEopW',programmes:'fjmFuXbGKxtMUcbF9STy9b',detail:'smtCE3asKoTexikgQVttUk',admissions:'a5MGCQ5mvMncaL8zdkzJYc',portal:'meU27aPwo5cwxb3KAudXoS',overview:'hFVBFKz5p94s2FkevA2BnC',registration:'i35gZFTZ6TsRWs79uK66My',academics:'n8ryobgr658oEMTCeYgb36',finance:'ak3MBFKXojSbCdfQNMTcmY',services:'f15JF4ZtrriyTb7AfMh9aG',workbench:'kVVVuJAwdeAffptTNN64H5',alumni:'alumni'}
+ type GiitRouteHistory = {screen:string;query:string;code:string;section:string;context:string;scrollY?:number}
+ const readRoute = (value: unknown): GiitRouteHistory | null => {
+  if(!value || typeof value!=='object') return null
+  const route=(value as {giitRoute?:unknown}).giitRoute
+  if(!route || typeof route!=='object') return null
+  const r=route as Partial<GiitRouteHistory>
+  if(typeof r.screen!=='string') return null
+  return {screen:r.screen,query:typeof r.query==='string'?r.query:'',code:typeof r.code==='string'?r.code:'BSCS',section:typeof r.section==='string'?r.section:'about',context:typeof r.context==='string'?r.context:'',scrollY:typeof r.scrollY==='number'?r.scrollY:0}
+ }
+ useEffect(()=>{
+  const existing=readRoute(window.history.state)
+  if(existing){
+   setScreen(existing.screen);setQuery(existing.query);setCode(existing.code);setSection(existing.section);setContext(existing.context)
+  }else{
+   const params=new URLSearchParams(window.location.search)
+   const initialScreen=params.get('campus')==='kampala'?'campus-attendance':params.get('news')?'jysL9vVfCsxnAkKfVqSg1b':(start??'nkeNnTr4Shk7qioAkXEopW')
+   window.history.replaceState({...window.history.state,giitRoute:{screen:initialScreen,query:'',code:'BSCS',section:params.get('news')?'news':'about',context:params.get('news')??'',scrollY:window.scrollY}},'',window.location.href)
+  }
+  const onPopState=(event:PopStateEvent)=>{
+   const route=readRoute(event.state)
+   if(!route) return
+   setScreen(route.screen);setQuery(route.query);setCode(route.code);setSection(route.section);setContext(route.context)
+   setRegistered(false);setSelected(undefined)
+   window.requestAnimationFrame(()=>window.scrollTo({top:route.scrollY??0,behavior:'auto'}))
+  }
+  window.addEventListener('popstate',onPopState)
+  return()=>window.removeEventListener('popstate',onPopState)
+ },[start])
  const navigate = (to: Route, detail?: string) => {
-   if(detail && to==='admissions') setCode(detail)
-   if(to==='programmes') setQuery(detail ?? '')
-   if(to==='portal'){setRegistered(false);setSelected(undefined)}
-   setContext(detail??'')
+   const nextCode=(detail&&(to==='admissions'||to==='detail'))?detail:code
+   const nextQuery=to==='programmes'?(detail??''):query
+   const nextContext=detail??''
+   let nextSection=section
    const informationRoutes:Partial<Record<Route,string>>={about:'overview',research:'research',news:'news',calendar:'events',contact:'contact',policies:'policies',programmes:'programmes',admissions:'admissions'}
-   if(informationRoutes[to]){const requested=detail?.trim().toLowerCase();const known=['overview','about','leadership','history','vision','structure','accreditation','rankings','research','schools','programmes','admissions','scholarships','student-life','facilities','library','ict','international','partnerships','careers','alumni','news','events','downloads','policies','accessibility','contact','faq'];const aliases:Record<string,string>={'about giit':'about','leadership & governance':'leadership','history & heritage':'history','vision, mission & values':'vision','institutional structure':'structure','accreditation & recognition':'accreditation','rankings & achievements':'rankings','academic schools & departments':'schools','programmes & study areas':'programmes','scholarships & financial aid':'scholarships','student life':'student-life','campus facilities':'facilities','library services':'library','ict & digital services':'ict','international students':'international','events calendar':'events','news & announcements':'news','contact & campuses':'contact','frequently asked questions':'faq'};setSection(known.includes(requested||'')?requested!:aliases[requested||'']||informationRoutes[to]!)}
-   const map: Partial<Record<Route,string>> = {home:'nkeNnTr4Shk7qioAkXEopW',programmes:'fjmFuXbGKxtMUcbF9STy9b',detail:'smtCE3asKoTexikgQVttUk',admissions:'a5MGCQ5mvMncaL8zdkzJYc',portal:'meU27aPwo5cwxb3KAudXoS',overview:'hFVBFKz5p94s2FkevA2BnC',registration:'i35gZFTZ6TsRWs79uK66My',academics:'n8ryobgr658oEMTCeYgb36',finance:'ak3MBFKXojSbCdfQNMTcmY',services:'f15JF4ZtrriyTb7AfMh9aG',workbench:'kVVVuJAwdeAffptTNN64H5',alumni:'alumni'}
-   setScreen(map[to]??'jysL9vVfCsxnAkKfVqSg1b'); window.scrollTo({top:0})
+   if(informationRoutes[to]){
+    const requested=detail?.trim().toLowerCase()
+    const known=['overview','about','leadership','history','vision','structure','accreditation','rankings','research','schools','programmes','admissions','scholarships','student-life','facilities','library','ict','international','partnerships','careers','alumni','news','events','downloads','policies','accessibility','contact','faq']
+    const aliases:Record<string,string>={'about giit':'about','leadership & governance':'leadership','history & heritage':'history','vision, mission & values':'vision','institutional structure':'structure','accreditation & recognition':'accreditation','rankings & achievements':'rankings','academic schools & departments':'schools','programmes & study areas':'programmes','scholarships & financial aid':'scholarships','student life':'student-life','campus facilities':'facilities','library services':'library','ict & digital services':'ict','international students':'international','events calendar':'events','news & announcements':'news','contact & campuses':'contact','frequently asked questions':'faq'}
+    nextSection=known.includes(requested||'')?requested!:aliases[requested||'']||informationRoutes[to]!
+   }
+   const nextScreen=routeMap[to]??'jysL9vVfCsxnAkKfVqSg1b'
+   window.history.replaceState({...window.history.state,giitRoute:{screen,query,code,section,context,scrollY:window.scrollY}},'',window.location.href)
+   window.history.pushState({giitRoute:{screen:nextScreen,query:nextQuery,code:nextCode,section:nextSection,context:nextContext,scrollY:0}},'',window.location.href)
+   if(to==='portal'){setRegistered(false);setSelected(undefined)}
+   setCode(nextCode);setQuery(nextQuery);setContext(nextContext);setSection(nextSection);setScreen(nextScreen)
+   window.scrollTo({top:0,behavior:'auto'})
  }
  const roles=session?.user?.roles??[]
  const staffPortalRole=roles.includes('super_administrator')?'Administrator':roles.includes('news_administrator')?'News Administrator':roles.includes('news_editor')?'News Editor':roles.includes('news_author')?'News Author':roles.includes('lecturer')?'Lecturer':roles.includes('academic_officer')?'Academic Affairs Officer':roles.includes('admissions')?'Admissions Officer':roles.includes('finance')?'Finance Officer':roles.includes('librarian')?'Librarian':roles.includes('hr')?'HR Officer':roles.includes('content_editor')?'Content Editor':'Administrator'
@@ -67,7 +105,7 @@ export default function Prototype(props: Partial<typeof args> & { start?: string
  if(screen==='ak3MBFKXojSbCdfQNMTcmY') return <StudentFinance onNavigate={navigate}/>
  if(screen==='f15JF4ZtrriyTb7AfMh9aG') return <StudentServices onNavigate={navigate}/>
  if(screen==='kVVVuJAwdeAffptTNN64H5') return <WorkspaceErrorBoundary><StaffWorkspace role={staffPortalRole} onNavigate={navigate}/></WorkspaceErrorBoundary>
- if(screen==='fjmFuXbGKxtMUcbF9STy9b') return <Programmes query={query} onNavigate={navigate} onSelect={c=>{setCode(c);navigate('detail')}}/>
+ if(screen==='fjmFuXbGKxtMUcbF9STy9b') return <Programmes query={query} onNavigate={navigate} onSelect={c=>navigate('detail',c)}/>
  if(screen==='smtCE3asKoTexikgQVttUk') return <ProgrammeDetail code={code} onNavigate={navigate}/>
  if(screen==='a5MGCQ5mvMncaL8zdkzJYc') return <Admissions programme={code} onNavigate={navigate}/>
  return <Home onNavigate={navigate} onSearchProgrammes={setQuery}/>
