@@ -176,3 +176,64 @@ button:not(:disabled), a[href] { cursor: pointer; }
 /* Keep the supplied white-backed official logo legible in either theme. */
 .giit-header-logo, .giit-footer-logo { background: #fff !important; }
 .giit-header-logo img, .giit-footer-logo img { background: #fff; }
+
+/* GIIT responsive foundation — mobile-first safety net for every public page and portal. */
+*, *::before, *::after { box-sizing: border-box; }
+html { width: 100%; max-width: 100%; scroll-padding-top: 5rem; -webkit-text-size-adjust: 100%; }
+body, #root { width: 100%; max-width: 100%; min-width: 0; margin-inline: auto; }
+#root { min-height: 100dvh; }
+img, picture, video, canvas, svg { max-width: 100%; }
+iframe { max-width: 100%; }
+input, select, textarea, button { max-width: 100%; font: inherit; }
+input, select, textarea { min-width: 0; }
+p, h1, h2, h3, h4, h5, h6, a, button, label, td, th { overflow-wrap: anywhere; }
+pre, code { max-width: 100%; }
+pre { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { max-width: 100%; }
+.field { min-height: 44px; }
+button, [role="button"], a[href] { touch-action: manipulation; }
+:focus-visible { scroll-margin-block: 6rem; }
+
+@media (max-width: 767px) {
+  html, body { overflow-x: clip; }
+  #root { overflow-x: clip; }
+  main, section, article, aside, header, footer { min-width: 0; }
+  .mx-auto { margin-left: auto; margin-right: auto; }
+  .grid.grid-cols-2, .grid.grid-cols-3, .grid.grid-cols-4,
+  .grid.grid-cols-5, .grid.grid-cols-6 { grid-template-columns: minmax(0, 1fr) !important; }
+  table { display: block; width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+  thead, tbody { min-width: max-content; }
+  th, td { white-space: normal; }
+  .field, input, select, textarea { width: 100%; }
+  .btn-primary, .btn-secondary { min-height: 44px; white-space: normal; }
+  .giit-site-footer .grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .giit-site-footer-bottom > div { align-items: flex-start; }
+  [class*="max-w-"] { max-width: 100%; }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  html, body, #root { max-width: 100%; overflow-x: clip; }
+  main, section, article, aside { min-width: 0; }
+  table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
+
+@media (max-width: 380px) {
+  .field { padding-inline: 10px; font-size: 16px; }
+  h1 { overflow-wrap: anywhere; }
+  .giit-site-footer { overflow-wrap: anywhere; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:focus-within { scroll-behavior: auto; }
+}
+/* Phone layout refinements for the home hero: stack actions and constrain copy. */
+@media (max-width: 767px) {
+  .giit-home-hero { width: 100%; min-width: 0; }
+  .giit-home-hero > div:not(.absolute) { width: 100%; min-width: 0; max-width: 100%; }
+  .giit-home-hero > div:not(.absolute) > p,
+  .giit-home-hero > div:not(.absolute) > h1 { width: 100%; max-width: 100%; min-width: 0; white-space: normal !important; overflow-wrap: anywhere; }
+  .giit-home-hero > div:not(.absolute) > div { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; min-width: 0; }
+  .giit-home-hero > div:not(.absolute) > div > button { width: 100%; min-width: 0; justify-content: center; white-space: normal; }
+  .giit-home-hero > div:not(.absolute) > form { width: 100%; min-width: 0; max-width: 100%; }
+  .giit-home-hero > div:not(.absolute) > form > button { width: 100%; }
+}
