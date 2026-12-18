@@ -220,7 +220,7 @@ app.get('/api/admin/lecturer-access/requests',requireSession,adminPermission('us
  })
  app.patch('/api/admin/lecturer-access/requests/:id',requireSession,adminPermission('users:manage'),async(req,res,next)=>{
   const p=z.object({status:z.enum(['approved','rejected']),decisionNotes:z.string().trim().min(3).max(1000)}).safeParse(req.body);if(!p.success){res.status(400).json({error:'Select an approval or rejection and record the reason.'});return}
-  try{const q=await pool.query("UPDATE lecturer_access_requests SET status=$1,decision_notes=$2,reviewer_user_id=$3,updated_at=now() WHERE id=$4 AND provisioned_user_id IS NULL AND ($1<>'approved' OR (contact_confirmed_at IS NOT NULL AND verification_status='verified')) RETURNING id,status",[p.data.status,p.data.decisionNotes,req.identity!.id,req.params.id]);if(!q.rowCount){res.status(409).json({error:'A lecturer must be contacted and fully verified before approval.'});return}await pool.query("INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,'lecturer.access.reviewed','lecturer_access_request',$2)",[req.identity!.id,req.params.id]);res.json({request:q.rows[0]})}catch(e){next(e)}
+  try{const q=await pool.query("UPDATE lecturer_access_requests SET status=$1,decision_notes=$2,reviewer_user_id=$3,updated_at=now() WHERE id=$4 AND provisioned_user_id IS NULL AND contact_confirmed_at IS NOT NULL AND ($1<>'approved' OR verification_status='verified') RETURNING id,status",[p.data.status,p.data.decisionNotes,req.identity!.id,req.params.id]);if(!q.rowCount){res.status(409).json({error:'A lecturer must be successfully contacted before a decision; approval additionally requires full verification.'});return}await pool.query("INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,'lecturer.access.reviewed','lecturer_access_request',$2)",[req.identity!.id,req.params.id]);res.json({request:q.rows[0]})}catch(e){next(e)}
  })
  app.get('/api/admin/lecturer-access/requests',requireSession,adminPermission('users:manage'),async(_req,res,next)=>{
  try{const q=await pool.query(`SELECT id,full_name,email,phone,staff_number,department,qualifications,requested_courses,status,decision_notes,submitted_at
@@ -242,7 +242,7 @@ app.post('/api/admin/lecturer-access/requests/:id/provision',requireSession,admi
  try{
   const rawToken=randomBytes(16).toString('base64url'),temporaryHash=await argon2.hash(randomBytes(48).toString('base64url'),{type:argon2.argon2id,memoryCost:19456,timeCost:2,parallelism:1})
   await client.query('BEGIN')
-  const request=await client.query("SELECT * FROM lecturer_access_requests WHERE id=$1 AND status='approved' AND provisioned_user_id IS NULL FOR UPDATE",[req.params.id])
+  const request=await client.query("SELECT * FROM lecturer_access_requests WHERE id=$1 AND status='approved' AND provisioned_user_id IS NULL AND contact_confirmed_at IS NOT NULL AND verification_status='verified' FOR UPDATE",[req.params.id])
   if(!request.rowCount){await client.query('ROLLBACK');res.status(409).json({error:'The lecturer request must be approved before account provisioning.'});return}
   const a=request.rows[0]
   const created=await client.query(`INSERT INTO users(username,email,display_name,password_hash,account_type,institution_id,department,status,verification_status)
