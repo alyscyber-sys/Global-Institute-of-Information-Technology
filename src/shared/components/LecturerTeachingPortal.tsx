@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react'
 import {QRCodeSVG} from 'qrcode.react'
-import {BookOpen,RefreshCw,QrCode,Upload,Users,Clock,ExternalLink,ClipboardList} from 'lucide-react'
+import {BookOpen,RefreshCw,QrCode,Upload,Users,Clock,ExternalLink,ClipboardList,Bell,Settings,GraduationCap} from 'lucide-react'
 import {LecturerClassroomTools} from './LecturerClassroomTools'
 
 type Course={offering_id:string;code:string;title:string;credits:number;academic_year:string;semester:string;programme_code:string;programme_name:string;enrolled_students:number}
