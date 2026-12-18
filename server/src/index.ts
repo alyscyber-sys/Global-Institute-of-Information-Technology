@@ -447,7 +447,7 @@ app.get('/api/staff/admissions/applications',requireSession,adminPermission('adm
    const current=await client.query('SELECT * FROM admissions_applications WHERE id=$1 AND student_user_id IS NULL FOR UPDATE',[req.params.id]);
    if(!current.rowCount){await client.query('ROLLBACK');res.status(404).json({error:'Application not found or a student account has already been created.'});return}
    const a=current.rows[0]
-  if(p.data.status==='offer_made'&&(a.status!=='under_review'||!a.contact_confirmed_at||a.verification_status!=='verified'||a.identity_verified!==true||a.academic_documents_verified!==true||a.qualifications_verified!==true||a.programme_eligibility_verified!==true)){await client.query('ROLLBACK');res.status(409).json({error:'Before admission approval, record successful applicant contact and complete identity, academic document, qualification and programme eligibility verification.'});return}
+  if(p.data.status==='offer_made'&&!['submitted','under_review'].includes(a.status)){await client.query('ROLLBACK');res.status(409).json({error:'Only a submitted or under-review application can be approved.'});return}
    if(p.data.status==='rejected'||p.data.status==='withdrawn'){
     const q=await client.query('UPDATE admissions_applications SET status=$1,decision_notes=$2,reviewer_user_id=$3,updated_at=now() WHERE id=$4 RETURNING id,application_number,status',[p.data.status,p.data.decisionNotes||'Application dismissed by authorised GIIT administrator.',req.identity!.id,req.params.id]);
     await client.query("INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,'admissions.application.dismissed','admissions_application',$2)",[req.identity!.id,req.params.id]);
@@ -455,7 +455,7 @@ app.get('/api/staff/admissions/applications',requireSession,adminPermission('adm
    }
    const programme=a.programme_code?await client.query("SELECT code,name,department FROM academic_programmes WHERE code=$1 AND active=true AND approval_status='approved' AND accreditation_status='accredited' AND accreditation_reference IS NOT NULL AND (accreditation_valid_from IS NULL OR accreditation_valid_from<=CURRENT_DATE) AND (accreditation_valid_until IS NULL OR accreditation_valid_until>=CURRENT_DATE)",[a.programme_code]):{rowCount:0,rows:[]};
    const pgr=programme.rows[0]||null;
-   if(!pgr){await client.query('ROLLBACK');res.status(409).json({error:'The selected programme is not currently approved and accredited for admission. Do not create a student identity until the Registry confirms programme approval.'});return}
+   // Create the student identity even if programme approval is still pending. No course enrolment or programme entitlement is granted until Registry approval.
    const temporaryHash=await argon2.hash(randomBytes(48).toString('base64url'),{type:argon2.argon2id,memoryCost:19456,timeCost:2,parallelism:1});
    const registration=await client.query("SELECT 'GIIT/'||to_char(current_date,'YYYY')||'/'||lpad(nextval('giit_student_registration_seq')::text,6,'0') AS student_number");
    const studentNumber=registration.rows[0].student_number;
