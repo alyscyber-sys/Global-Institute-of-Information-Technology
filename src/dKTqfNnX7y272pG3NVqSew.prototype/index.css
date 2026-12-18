@@ -204,7 +204,7 @@ button, [role="button"], a[href] { touch-action: manipulation; }
   table { display: block; width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
   thead, tbody { min-width: max-content; }
   th, td { white-space: normal; }
-  .field, input, select, textarea { width: 100%; }
+  .field, input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea { width: 100%; }
   .btn-primary, .btn-secondary { min-height: 44px; white-space: normal; }
   .giit-site-footer .grid { grid-template-columns: minmax(0, 1fr) !important; }
   .giit-site-footer-bottom > div { align-items: flex-start; }
