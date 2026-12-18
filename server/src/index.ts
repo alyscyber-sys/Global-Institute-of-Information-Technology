@@ -305,8 +305,7 @@ app.post('/api/admin/lecturer-access/requests/:id/provision',requireSession,admi
  app.patch('/api/admin/users/:id/status',requireSession,adminPermission('users:status'),async(req,res,next)=>{
   const parsed=z.object({status:z.enum(['active','disabled','locked'])}).safeParse(req.body)
   if(!parsed.success){res.status(400).json({error:'Invalid account status.'});return}
-  try{
-   const q=await pool.query('UPDATE users SET status=$1,updated_at=now() WHERE id=$2 RETURNING id,status',[parsed.data.status,req.params.id])
+  try{const target=await pool.query('SELECT account_type,status FROM users WHERE id=$1',[req.params.id]);if(!target.rowCount){res.status(404).json({error:'Account not found.'});return}if(target.rows[0].account_type==='student'&&parsed.data.status==='active'&&target.rows[0].status!=='active'){res.status(409).json({error:'Student accounts must be activated by the student through registration-number password setup. Do not activate a pending student account manually.'});return}const q=await pool.query('UPDATE users SET status=$1,updated_at=now() WHERE id=$2 RETURNING id,status',[parsed.data.status,req.params.id])
    if(!q.rowCount){res.status(404).json({error:'Account not found.'});return}
    if(parsed.data.status!=='active')await pool.query('DELETE FROM sessions WHERE user_id=$1',[req.params.id])
    await pool.query('INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,$2,$3,$4)',[req.identity!.id,'identity.user.status_changed','user',req.params.id])
@@ -316,8 +315,7 @@ app.post('/api/admin/lecturer-access/requests/:id/provision',requireSession,admi
  app.patch('/api/admin/users/:id/verification',requireSession,adminPermission('users:verify'),async(req,res,next)=>{
   const parsed=z.object({verificationStatus:z.enum(['verified','rejected','pending'])}).safeParse(req.body)
   if(!parsed.success){res.status(400).json({error:'Invalid verification status.'});return}
-  try{
-   const q=await pool.query('UPDATE users SET verification_status=$1,updated_at=now() WHERE id=$2 RETURNING id,verification_status',[parsed.data.verificationStatus,req.params.id])
+  try{const target=await pool.query('SELECT account_type,status FROM users WHERE id=$1',[req.params.id]);if(!target.rowCount){res.status(404).json({error:'Account not found.'});return}if(target.rows[0].account_type==='student'&&parsed.data.verificationStatus==='verified'&&target.rows[0].status!=='active'){res.status(409).json({error:'Student identity verification is completed by the student during secure password activation. Do not manually verify a pending student account.'});return}const q=await pool.query('UPDATE users SET verification_status=$1,updated_at=now() WHERE id=$2 RETURNING id,verification_status',[parsed.data.verificationStatus,req.params.id])
    if(!q.rowCount){res.status(404).json({error:'Account not found.'});return}
    if(parsed.data.verificationStatus!=='verified')await pool.query('DELETE FROM sessions WHERE user_id=$1',[req.params.id])
    await pool.query('INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,$2,$3,$4)',[req.identity!.id,'identity.user.verification_changed','user',req.params.id])
@@ -385,8 +383,8 @@ app.post('/api/auth/activate',activationLimiter,async(req,res,next)=>{
    if(!token.rowCount){await client.query('ROLLBACK');res.status(400).json({error:'This activation code is invalid, expired or already used.'});return}
    userId=token.rows[0].user_id;tokenId=token.rows[0].id
   }else{
-   const student=await client.query(`SELECT u.id FROM users u JOIN student_profiles sp ON sp.user_id=u.id JOIN admissions_applications aa ON aa.student_user_id=u.id AND aa.status='offer_made' WHERE upper(sp.student_number)=upper($1) AND lower(u.email)=lower($2) AND u.account_type='student' AND u.status='disabled' AND u.verification_status='pending' FOR UPDATE OF u`,[p.registrationNumber!,p.email!])
-   if(!student.rowCount){await client.query('ROLLBACK');res.status(400).json({error:'No pending student account matched those details. Check the GIIT student registration number and registered email, or contact Admissions if the account has not yet been provisioned.'});return}
+   const student=await client.query(`SELECT u.id FROM users u JOIN student_profiles sp ON sp.user_id=u.id JOIN admissions_applications aa ON aa.student_user_id=u.id AND aa.status IN ('offer_made','converted') WHERE upper(sp.student_number)=upper($1) AND lower(u.email)=lower($2) AND u.account_type='student' AND u.status='disabled' AND u.verification_status='pending' FOR UPDATE OF u`,[p.registrationNumber!,p.email!])
+   if(!student.rowCount){const existing=await client.query("SELECT u.id FROM users u JOIN student_profiles sp ON sp.user_id=u.id WHERE upper(sp.student_number)=upper($1) AND lower(u.email)=lower($2) AND u.account_type='student' AND u.status='active' AND u.verification_status='verified'",[p.registrationNumber!,p.email!]);await client.query('ROLLBACK');if(existing.rowCount){res.status(409).json({error:'This GIIT student account is already active. Sign in using your student registration number and the password you created.'});return}res.status(400).json({error:'No pending student account matched those details. Check the GIIT student registration number and registered email, or contact Admissions if the account has not yet been provisioned.'});return}
    userId=student.rows[0].id
   }
   await client.query("UPDATE users SET password_hash=$1,status='active',verification_status='verified',updated_at=now() WHERE id=$2 AND status='disabled' AND verification_status='pending'",[passwordHash,userId])
