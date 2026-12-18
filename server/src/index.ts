@@ -286,7 +286,7 @@ app.post('/api/admin/lecturer-access/requests/:id/provision',requireSession,admi
    const department=departmentByRole[role.code]||'Administration'
    const staffIdResult=await client.query("SELECT 'GIIT/STAFF/'||to_char(current_date,'YYYY')||'/'||lpad(nextval('giit_staff_registration_seq')::text,6,'0') AS staff_id")
    const staffId=staffIdResult.rows[0].staff_id as string
-   const emailPrefix=p.email.split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g,'').replace(/^[._-]+|[._-]+$/g,'').slice(0,48)||'staff'
+   const emailPrefix=(p.email.split('@')[0]||'staff').toLowerCase().replace(/[^a-z0-9._-]/g,'').replace(/^[._-]+|[._-]+$/g,'').slice(0,48)||'staff'
    let username=emailPrefix
    let suffix=1
    while((await client.query('SELECT 1 FROM users WHERE lower(username)=lower($1) OR lower(email)=lower($2) LIMIT 1',[username,p.email])).rowCount){username=emailPrefix+'.'+suffix++;if(suffix>10000)throw new Error('Could not generate a unique username for this email.')}
