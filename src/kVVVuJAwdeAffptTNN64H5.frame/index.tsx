@@ -9,6 +9,7 @@ import {NewsroomCMS} from '../shared/components/staff/NewsroomCMS'
 import {HRWorkspace} from '../shared/components/staff/HRWorkspace'
 import {LibraryWorkspace} from '../shared/components/staff/LibraryWorkspace'
 import {FinancePanel} from '../shared/components/staff/FinancePanel'
+import {CommunicationsSettings} from '../shared/components/staff/CommunicationsSettings'
 type Props=Partial<typeof args>&{onNavigate?:Navigate}
 type Registration={id:string;status:string;student_number:string;display_name:string;code:string;title:string;academic_year:string;semester:string}
 type Application={id:string;application_number:string;full_name:string;email:string;phone:string;programme_code:string|null;intended_programme:string;entry_qualification:string;academic_year:string;applicant_statement:string;status:string;decision_notes:string|null;submitted_at:string;contact_method?:string|null;contact_outcome?:string|null;contact_notes?:string|null;contacted_at?:string|null;contact_confirmed_at?:string|null;verification_status?:string;verification_notes?:string|null;student_user_id?:string|null;student_number?:string|null}
@@ -54,6 +55,7 @@ export default function StaffWorkspace({role,state,onNavigate}:Props){
  return <PortalShell active="workbench" title={titles[role]||'Staff workspace'} subtitle={role+'  GIIT institutional workbench'} onNavigate={onNavigate}>
   <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm text-muted">Signed-in role: <strong>{role}</strong>. Actions are checked by the GIIT API.</p><p className="mt-1 text-xs text-muted">All changes are stored in the university database and recorded in the audit log.</p></div><button onClick={()=>void load()} className="inline-flex items-center gap-2 text-sm font-semibold text-brand"><RefreshCw size={15}/> Refresh</button></div>
   {error&&<p role="alert" className="mb-5 rounded-lg bg-danger-soft p-4 text-sm text-danger">{error}</p>}{notice&&<p role="status" className="mb-5 rounded-lg bg-brand-soft p-4 text-sm text-brand">{notice}</p>}
+  {role==='Administrator'&&<CommunicationsSettings/>}
   {['Administrator','System Administrator','News Administrator','News Editor','News Author','Content Editor'].includes(role)&&<NewsroomCMS role={role}/>}
   {admin&&<AcademicTimetableBuilder/>}
   {role==='Lecturer'&&<LecturerTeachingPortal/>}
