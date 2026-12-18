@@ -467,10 +467,11 @@ app.get('/api/staff/admissions/applications',requireSession,adminPermission('adm
    const updated=await client.query("UPDATE admissions_applications SET status='converted',decision_notes=$1,reviewer_user_id=$2,student_user_id=$3,updated_at=now() WHERE id=$4 RETURNING id,application_number,status",[p.data.decisionNotes||'Admission approved and student identity created by authorised administrator.',req.identity!.id,created.rows[0].id,req.params.id]);
    await client.query("INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,'admissions.application.approved_and_student_identity_created','admissions_application',$2)",[req.identity!.id,req.params.id]);
    await client.query('COMMIT');
+   // The database transaction is the authoritative approval. Notification delivery must never
+   // turn a committed approval into an apparent failure or hide the generated student number.
+   res.json({application:updated.rows[0],student:{student_number:studentNumber,username:studentNumber,email:created.rows[0].email,programme_name:pgr?.name||a.intended_programme||'Pending Registry allocation'},emailStatus:mailer?'queued':'not_configured',message:'Application approved and GIIT student number generated. The applicant can now create a password using the registration number and registered email.'});
    const activationMessage='Dear '+a.full_name+', GIIT has approved your application and created your student account. Student registration number / username: '+studentNumber+'. Registered email: '+a.email+'. Visit https://global-institute-of-information-technology.alyscyber.workers.dev/ and choose Activate a new GIIT account, then Student number. Enter your registration number and registered email and create a password of at least 8 characters. Never share your password.';
-   let emailStatus='pending';
-   if(mailer){try{const info=await sendGiitEmail(a.email,'GIIT admission approved - '+studentNumber,activationMessage,'<p>'+activationMessage.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</p>');emailStatus='sent';await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','admissions_student_identity_issued','sent',$2)",[a.email,String(info.messageId||'SMTP accepted')])}catch(error){emailStatus='failed';await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','admissions_student_identity_issued','failed',$2)",[a.email,error instanceof Error?error.message:'Email delivery failed'])}}else{await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','admissions_student_identity_issued','pending','SMTP not configured')",[a.email])}
-   res.json({application:updated.rows[0],student:{student_number:studentNumber,username:studentNumber,email:created.rows[0].email,programme_name:pgr?.name||a.intended_programme||'Pending Registry allocation'},emailStatus,message:'Application approved and GIIT student number generated. The applicant can now create a password using the registration number and registered email.'});
+   void (async()=>{let status='pending',provider='SMTP not configured';if(mailer){try{const info=await sendGiitEmail(a.email,'GIIT admission approved - '+studentNumber,activationMessage,'<p>'+activationMessage.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</p>');status='sent';provider=String(info.messageId||'SMTP accepted')}catch(error){status='failed';provider=error instanceof Error?error.message:'Email delivery failed'}}await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','admissions_student_identity_issued',$2,$3)",[a.email,status,provider]).catch(()=>{})})().catch(()=>{});
   }catch(e){await client.query('ROLLBACK').catch(()=>{});const code=(e as {code?:string}).code;if(code==='23505'){res.status(409).json({error:'An account already exists for this email or registration number. Check the student directory.'});return}next(e)}finally{client.release()}
  })
  app.post('/api/staff/admissions/applications/:id/provision',requireSession,adminPermission('admissions:manage'),async(req,res,next)=>{
@@ -479,46 +480,6 @@ app.get('/api/staff/admissions/applications',requireSession,adminPermission('adm
  app.get('/api/staff/admissions/applications',requireSession,adminPermission('admissions:manage'),async(_req,res,next)=>{
  try{const q=await pool.query(`SELECT id,application_number,full_name,email,phone,programme_code,intended_programme,entry_qualification,academic_year,applicant_statement,status,decision_notes,submitted_at
   FROM admissions_applications WHERE status<>'converted' ORDER BY submitted_at DESC LIMIT 500`);res.json({applications:q.rows})}catch(e){next(e)}
-})
-app.patch('/api/staff/admissions/applications/:id',requireSession,adminPermission('admissions:manage'),async(req,res,next)=>{
- const parsed=z.object({status:z.enum(['under_review','offer_made','rejected','withdrawn']),decisionNotes:z.string().max(1000).optional()}).safeParse(req.body)
- if(!parsed.success){res.status(400).json({error:'Invalid admissions decision.'});return}
- const client=await pool.connect()
- try{
-  await client.query('BEGIN')
-  const current=await client.query('SELECT * FROM admissions_applications WHERE id=$1 AND student_user_id IS NULL FOR UPDATE',[req.params.id])
-  if(!current.rowCount){await client.query('ROLLBACK');res.status(404).json({error:'Application not found or it has already been approved and converted.'});return}
-  const a=current.rows[0]
-  if(parsed.data.status==='offer_made'&&(a.status!=='under_review'||!a.contact_confirmed_at||a.verification_status!=='verified'||a.identity_verified!==true||a.academic_documents_verified!==true||a.qualifications_verified!==true||a.programme_eligibility_verified!==true)){await client.query('ROLLBACK');res.status(409).json({error:'Before admission approval, record successful applicant contact and complete identity, academic document, qualification and programme eligibility verification.'});return}
-  if(parsed.data.status==='offer_made'){
-   const programme=a.programme_code?await client.query(`SELECT code,name,department FROM academic_programmes WHERE code=$1 AND active=true AND approval_status='approved' AND accreditation_status='accredited' AND accreditation_reference IS NOT NULL AND (accreditation_valid_from IS NULL OR accreditation_valid_from<=CURRENT_DATE) AND (accreditation_valid_until IS NULL OR accreditation_valid_until>=CURRENT_DATE) FOR SHARE`,[a.programme_code]):{rowCount:0,rows:[]}
-   const pgr=programme.rows[0]||null
-   const temporaryHash=await argon2.hash(randomBytes(48).toString('base64url'),{type:argon2.argon2id,memoryCost:19456,timeCost:2,parallelism:1})
-   const registration=await client.query("SELECT 'GIIT/'||to_char(current_date,'YYYY')||'/'||lpad(nextval('giit_student_registration_seq')::text,6,'0') AS student_number")
-   const studentNumber=registration.rows[0].student_number
-   const username=studentNumber
-   const created=await client.query("INSERT INTO users(username,email,display_name,password_hash,account_type,institution_id,department,status,verification_status) VALUES($1,$2,$3,$4,'student',$5,$6,'disabled','pending') RETURNING id,username,email,display_name",[username,a.email,a.full_name,temporaryHash,studentNumber,pgr?.department||'Pending programme allocation'])
-   const studentRole=await client.query("SELECT id FROM roles WHERE code='student'")
-   if(!studentRole.rowCount)throw new Error('The student role is not configured. Contact the GIIT system administrator.')
-   await client.query('INSERT INTO user_roles(user_id,role_id) VALUES($1,$2)',[created.rows[0].id,studentRole.rows[0].id])
-   await client.query('INSERT INTO student_profiles(user_id,student_number,programme_code,programme_name,year_of_study,study_mode,admissions_application_id,admission_academic_year) VALUES($1,$2,$3,$4,1,$5,$6,$7)',[created.rows[0].id,studentNumber,pgr?.code||null,pgr?.name||a.intended_programme||'Programme pending Registry confirmation','Day',req.params.id,a.academic_year])
-   const updated=await client.query("UPDATE admissions_applications SET status='converted',decision_notes=$1,reviewer_user_id=$2,student_user_id=$3,updated_at=now() WHERE id=$4 RETURNING id,application_number,status",[parsed.data.decisionNotes||'Admission approved; GIIT student identity created automatically.',req.identity!.id,created.rows[0].id,req.params.id])
-   await client.query('INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,$2,$3,$4)',[req.identity!.id,'admissions.application.approved_and_student_identity_created','admissions_application',req.params.id])
-   await client.query('COMMIT')
-   res.json({application:updated.rows[0],student:{studentNumber,username,email:created.rows[0].email,programmeName:pgr?.name||a.intended_programme||'Pending Registry confirmation'},message:'Admission approved. GIIT automatically created the pending student identity. The student can now set a password using the registration number and registered email.'})
-   return
-  }
-  const q=await client.query('UPDATE admissions_applications SET status=$1,decision_notes=$2,reviewer_user_id=$3,updated_at=now() WHERE id=$4 RETURNING id,application_number,status',[parsed.data.status,parsed.data.decisionNotes||null,req.identity!.id,req.params.id])
-  await client.query('INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,$2,$3,$4)',[req.identity!.id,'admissions.application.reviewed','admissions_application',req.params.id])
-  await client.query('COMMIT')
-  res.json({application:q.rows[0]})
- }catch(e){
-  await client.query('ROLLBACK').catch(()=>{})
-  const code=(e as {code?:string}).code
-  if(code==='23505'){res.status(409).json({error:'A GIIT account already exists for this email or registration identity. Contact the Registry to resolve the duplicate.'});return}
-  if(code==='23502'||code==='23503'){res.status(409).json({error:'The student record could not be completed because a required Registry field or reference is missing. Check the programme and student records, then try again.'});return}
-  next(e)
- }finally{client.release()}
 })
 // Student accounts are created automatically inside the admissions approval transaction.\n// Student portal APIs: all records are scoped to the authenticated student identity.
 const requireStudent=(req:Request,res:Response,next:NextFunction)=>{
