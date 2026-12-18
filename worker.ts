@@ -27,7 +27,7 @@ export default {
 
     // Serve the release-specific HTML entrypoint so Cloudflare cannot reuse a stale cached index.html.
     if (incoming.pathname === '/' || incoming.pathname === '/index.html') {
-      const releaseIndex = new URL('/giit-index-lecturer-dashboard-c9f47a8.html', incoming.origin)
+      const releaseIndex = new URL('/giit-lecturer-live-c9f47a8.html', incoming.origin)
       return env.ASSETS.fetch(new Request(releaseIndex, request))
     }
 
