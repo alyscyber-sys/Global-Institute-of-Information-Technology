@@ -496,17 +496,41 @@ app.get('/api/staff/admissions/applications',requireSession,adminPermission('adm
  try{const q=await pool.query(`SELECT id,application_number,full_name,email,phone,programme_code,intended_programme,entry_qualification,academic_year,applicant_statement,status,decision_notes,submitted_at
   FROM admissions_applications WHERE status<>'converted' ORDER BY submitted_at DESC LIMIT 500`);res.json({applications:q.rows})}catch(e){next(e)}
 })
-// Student accounts are created automatically inside the admissions approval transaction.\n// Student portal APIs: all records are scoped to the authenticated student identity.
+// Student portal APIs require a verified student identity AND its institutional profile.
+// Repair only accounts already linked to a converted/approved admissions application; never
+// infer student status from a role label, email address, or display name.
 const requireStudent=async(req:Request,res:Response,next:NextFunction)=>{
  try{
-  if(req.identity?.roles.includes('student')){next();return}
-  // Older, legitimately provisioned student accounts may have account_type='student'
-  // and a student profile but be missing the role link. Treat that verified profile
-  // as the student entitlement; never infer student access from a display name or login alone.
-  const eligible=await pool.query(`SELECT 1 FROM users u
-   WHERE u.id=$1 AND u.account_type='student'
-   AND EXISTS(SELECT 1 FROM student_profiles sp WHERE sp.user_id=u.id)`,[req.identity!.id])
-  if(!eligible.rowCount){res.status(403).json({error:'This signed-in account is not linked to an approved GIIT student profile. Sign in with your GIIT student registration number or contact Admissions.'});return}
+  const account=await pool.query(`SELECT u.account_type,
+   EXISTS(SELECT 1 FROM student_profiles sp WHERE sp.user_id=u.id) AS has_profile
+   FROM users u WHERE u.id=$1`,[req.identity!.id]);
+  if(!account.rowCount||account.rows[0].account_type!=='student'){
+   res.status(403).json({error:'A verified GIIT student account is required for this service.'});return;
+  }
+  if(!account.rows[0].has_profile){
+   // Idempotently restore a missing profile only when Admissions has already converted
+   // this exact account and its issued GIIT registration number is present on the user.
+   await pool.query(`INSERT INTO student_profiles
+    (user_id,student_number,programme_code,programme_name,year_of_study,study_mode,admissions_application_id,admission_academic_year)
+    SELECT u.id,COALESCE(NULLIF(u.institution_id,''),u.username),
+     COALESCE(NULLIF(aa.programme_code,''),'PENDING'),
+     COALESCE(NULLIF(aa.intended_programme,''),'Pending Registry allocation'),
+     1,'Day',aa.id,aa.academic_year
+    FROM users u JOIN admissions_applications aa ON aa.student_user_id=u.id AND aa.status='converted'
+    WHERE u.id=$1 AND u.account_type='student'
+     AND COALESCE(NULLIF(u.institution_id,''),u.username) ~ '^GIIT/[0-9]{4}/[0-9]{6}$'
+    ON CONFLICT(user_id) DO NOTHING`,[req.identity!.id]);
+  }
+  const profile=await pool.query(`SELECT 1 FROM student_profiles sp
+   JOIN users u ON u.id=sp.user_id WHERE sp.user_id=$1 AND u.account_type='student'`,[req.identity!.id]);
+  if(!profile.rowCount){
+   res.status(403).json({error:'Your GIIT student profile is not linked to a completed Admissions approval. Contact Admissions or the Registry.'});return;
+  }
+  // Restore the student role link for an already-provisioned student profile so that
+  // the frontend portal guard and all student APIs agree on the same identity.
+  await pool.query(`INSERT INTO user_roles(user_id,role_id)
+   SELECT $1,r.id FROM roles r WHERE r.code='student'
+   ON CONFLICT DO NOTHING`,[req.identity!.id]);
   next()
  }catch(e){next(e)}
 }
