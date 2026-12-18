@@ -27,7 +27,11 @@ export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
   const [activationError,setActivationError]=useState('')
   const [activationMessage,setActivationMessage]=useState('')
   const [lecturerRequestMode,setLecturerRequestMode]=useState(false)
-  const [lecturerRequest,setLecturerRequest]=useState({fullName:'',email:'',phone:'',requestedCourses:''})
+  const [lecturerRequest,setLecturerRequest]=useState({fullName:'',email:'',phone:''})
+  const [lecturerProgrammes,setLecturerProgrammes]=useState<Array<{code:string;name:string;award?:string}>>([])
+  const [selectedLecturerProgrammes,setSelectedLecturerProgrammes]=useState<string[]>([])
+  const [lecturerProgrammeSearch,setLecturerProgrammeSearch]=useState('')
+  const [lecturerProgrammeError,setLecturerProgrammeError]=useState('')
   const [lecturerRequestMessage,setLecturerRequestMessage]=useState('')
   const [lecturerRequestError,setLecturerRequestError]=useState('')
   const [lecturerRequestBusy,setLecturerRequestBusy]=useState(false)
@@ -54,6 +58,16 @@ export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
   }, [onAuthenticated])
 
   useEffect(() => { void checkSession() }, [checkSession])
+
+  useEffect(()=>{
+    if(!lecturerRequestMode||lecturerProgrammes.length)return
+    let cancelled=false
+    fetch('/api/admissions/programmes',{headers:{Accept:'application/json'}})
+      .then(async response=>{if(!response.ok)throw new Error('Programme list could not be loaded.');return response.json()})
+      .then(data=>{if(!cancelled){const rows=Array.isArray(data.programmes)?data.programmes:[];setLecturerProgrammes(rows.filter((p:any)=>p&&p.code&&p.name));if(!rows.length)setLecturerProgrammeError('No programmes are currently available. Please contact Academic Affairs.')}})
+      .catch(()=>{if(!cancelled)setLecturerProgrammeError('The programme list could not be loaded. Refresh the page and try again.')})
+    return()=>{cancelled=true}
+  },[lecturerRequestMode,lecturerProgrammes.length])
 
   const signIn = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -88,8 +102,10 @@ export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
   }
 
   const submitLecturerRequest=async(event:React.FormEvent<HTMLFormElement>)=>{
-    event.preventDefault();setLecturerRequestError('');setLecturerRequestMessage('');setLecturerRequestBusy(true)
-    try{const response=await fetch('/api/lecturer-access/requests',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(lecturerRequest)});const data=await response.json().catch(()=>({error:'Unexpected server response'}));if(!response.ok)throw new Error(data.error||'Request could not be submitted.');setLecturerRequestMessage(`Your lecturer access request has been submitted. Your automatically generated GIIT staff / appointment number is ${data.request?.staffNumber||'being assigned'}. Keep this number for your records. HR and Academic Affairs will verify your details before an account is issued.`);setLecturerRequest({fullName:'',email:'',phone:'',requestedCourses:''})}catch(error){setLecturerRequestError(error instanceof Error?error.message:'Request could not be submitted.')}finally{setLecturerRequestBusy(false)}
+    event.preventDefault();setLecturerRequestError('');setLecturerRequestMessage('')
+    if(!selectedLecturerProgrammes.length){setLecturerRequestError('Select at least one programme or course area you expect to teach.');return}
+    setLecturerRequestBusy(true)
+    try{const selectedNames=lecturerProgrammes.filter(p=>selectedLecturerProgrammes.includes(p.code)).map(p=>`${p.name} (${p.code})`);const response=await fetch('/api/lecturer-access/requests',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({...lecturerRequest,requestedCourses:selectedNames.join('; ')})});const data=await response.json().catch(()=>({error:'Unexpected server response'}));if(!response.ok)throw new Error(data.error||'Request could not be submitted.');setLecturerRequestMessage(`Your lecturer access request has been submitted. Your automatically generated GIIT staff / appointment number is ${data.request?.staffNumber||'being assigned'}. Keep this number for your records. HR and Academic Affairs will verify your details before an account is issued.`);setLecturerRequest({fullName:'',email:'',phone:''});setSelectedLecturerProgrammes([]);setLecturerProgrammeSearch('')}catch(error){setLecturerRequestError(error instanceof Error?error.message:'Request could not be submitted.')}finally{setLecturerRequestBusy(false)}
   }
 
   const signOut = async () => {
@@ -107,6 +123,13 @@ export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
     setBusy(false)
   }
 
+  const lecturerProgrammeGroups=[
+    {label:'Certificates',items:lecturerProgrammes.filter(p=>p.code.startsWith('CERT-'))},
+    {label:'Diplomas',items:lecturerProgrammes.filter(p=>p.code.startsWith('DIP-'))},
+    {label:'Bachelor programmes',items:lecturerProgrammes.filter(p=>['BSC-','BBA','BCT','BENT','BIS','BMDP'].some(prefix=>p.code.startsWith(prefix)))},
+    {label:'Master programmes',items:lecturerProgrammes.filter(p=>['MBA-','MENG-','MSC-'].some(prefix=>p.code.startsWith(prefix)))},
+    {label:'Doctoral programmes (PhD)',items:lecturerProgrammes.filter(p=>p.code.startsWith('PHD-'))}
+  ].map(group=>({...group,items:group.items.filter(p=>`${p.name} ${p.code}`.toLowerCase().includes(lecturerProgrammeSearch.toLowerCase()))})).filter(group=>group.items.length)
   const authenticated = view === 'authenticated' && session?.authenticated
   const roles = session?.user?.roles ?? []
   const staffAccess = roles.some(r=>['lecturer','admissions','finance','librarian','hr','content_editor','academic_officer','system_administrator','administrator'].includes(r))
@@ -165,7 +188,18 @@ export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
             <label className="block text-sm">Full legal name<input required minLength={2} className="field mt-1" value={lecturerRequest.fullName} onChange={e=>setLecturerRequest(v=>({...v,fullName:e.target.value}))}/></label>
             <label className="block text-sm">Institutional / personal email<input required type="email" className="field mt-1" value={lecturerRequest.email} onChange={e=>setLecturerRequest(v=>({...v,email:e.target.value}))}/></label>
             <label className="block text-sm">Telephone<input required className="field mt-1" value={lecturerRequest.phone} onChange={e=>setLecturerRequest(v=>({...v,phone:e.target.value}))}/></label>
-            <label className="block text-sm">Course units you expect to teach<textarea rows={2} className="field mt-1" value={lecturerRequest.requestedCourses} onChange={e=>setLecturerRequest(v=>({...v,requestedCourses:e.target.value}))}/></label>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-3"><label htmlFor="lecturer-programme-search" className="block text-sm font-medium">Programmes / course areas you expect to teach</label><span className="text-xs text-muted">{selectedLecturerProgrammes.length} selected</span></div>
+              <input id="lecturer-programme-search" type="search" className="field" placeholder="Search the 48 GIIT programmes…" value={lecturerProgrammeSearch} onChange={e=>setLecturerProgrammeSearch(e.target.value)}/>
+              <p className="text-xs leading-relaxed text-muted">Select all programmes you are qualified and available to teach. The list is loaded from GIIT’s current programme catalogue.</p>
+              {lecturerProgrammeError&&<p role="alert" className="text-sm text-danger">{lecturerProgrammeError}</p>}
+              <div className="max-h-72 space-y-3 overflow-y-auto rounded-lg border border-line p-3" aria-label="GIIT programme selection">
+                {lecturerProgrammes.length===0&&!lecturerProgrammeError&&<p className="text-sm text-muted">Loading GIIT programmes…</p>}
+                {lecturerProgrammeGroups.map(group=><fieldset key={group.label} className="space-y-2"><legend className="sticky top-0 w-full bg-surface py-1 text-sm font-semibold text-brand">{group.label}</legend>{group.items.map(programme=><label key={programme.code} className="flex cursor-pointer items-start gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-brand-soft"><input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-brand" checked={selectedLecturerProgrammes.includes(programme.code)} onChange={e=>setSelectedLecturerProgrammes(current=>e.target.checked?[...current,programme.code]:current.filter(code=>code!==programme.code))}/><span className="min-w-0">{programme.name}<span className="ml-1 text-xs text-muted">({programme.code})</span></span></label>)}</fieldset>)}
+                {lecturerProgrammes.length>0&&lecturerProgrammeGroups.length===0&&<p className="text-sm text-muted">No programmes match your search.</p>}
+              </div>
+              {selectedLecturerProgrammes.length>0&&<div className="flex items-center justify-between gap-3"><p className="text-xs text-muted">{selectedLecturerProgrammes.length} programme(s) selected</p><button type="button" onClick={()=>setSelectedLecturerProgrammes([])} className="text-xs font-semibold text-brand underline">Clear selection</button></div>}
+            </div>
             {lecturerRequestError&&<p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">{lecturerRequestError}</p>}{lecturerRequestMessage&&<p role="status" className="rounded-lg bg-brand-soft p-3 text-sm text-brand">{lecturerRequestMessage}</p>}
             <button disabled={lecturerRequestBusy} className="btn-primary w-full">{lecturerRequestBusy?'Submitting…':'Submit lecturer access request'}</button></form>}
           {view==='signed-out'&&activationMessage&&<p role="status" className="mt-4 rounded-lg bg-brand-soft p-3 text-sm text-brand">{activationMessage}</p>}
