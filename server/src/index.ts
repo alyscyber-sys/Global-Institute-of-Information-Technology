@@ -265,11 +265,23 @@ app.post('/api/admin/lecturer-access/requests/:id/provision',requireSession,admi
  app.get('/api/admin/roles',requireSession,adminPermission('roles:assign'),async(_req,res,next)=>{
   try{const q=await pool.query("SELECT code,name FROM roles WHERE code NOT IN ('administrator','system_administrator') ORDER BY name");res.json({roles:q.rows})}catch(e){next(e)}
  })
- const createUserSchema=z.object({
+ const staffIdPrefixByRole:Record<string,string>={lecturer:'ACAD',admissions:'ADM',finance:'FIN',librarian:'LIB',hr:'HR',content_editor:'COMMS',academic_officer:'REG'}
+app.get('/api/admin/users/next-staff-id',requireSession,adminPermission('users:manage'),async(req,res,next)=>{
+ try{
+  const roleCode=String(req.query.roleCode||'')
+  const role=await pool.query("SELECT code FROM roles WHERE code=$1 AND code NOT IN ('administrator','system_administrator','student')",[roleCode])
+  if(!role.rowCount){res.status(400).json({error:'Select a valid staff access role.'});return}
+  const prefix=staffIdPrefixByRole[roleCode]||'ADMIN'
+  const result=await pool.query("SELECT 'GIIT/'||$1||'/'||to_char(current_date,'YYYY')||'/'||lpad(nextval('giit_staff_registration_seq')::text,6,'0') AS staff_id",[prefix])
+  res.json({staffId:result.rows[0].staff_id,department:({lecturer:'Academic Affairs',admissions:'Admissions Office',finance:'Finance Department',librarian:'Library Services',hr:'Human Resources',content_editor:'Communications and Public Affairs',academic_officer:'Academic Registry'} as Record<string,string>)[roleCode]||'Administration'})
+ }catch(e){next(e)}
+})
+const createUserSchema=z.object({
   displayName:z.string().trim().min(2).max(120),
   email:z.string().trim().email(),
   accountType:z.literal('staff'),
   roleCodes:z.array(z.string().min(2).max(64)).length(1),
+  institutionId:z.string().regex(/^GIIT\/[A-Z]+\/\d{4}\/\d{6}$/),
   password:z.string().min(8).max(128)
  })
  app.post('/api/admin/users',requireSession,adminPermission('users:manage'),async(req,res,next)=>{
@@ -284,8 +296,11 @@ app.post('/api/admin/lecturer-access/requests/:id/provision',requireSession,admi
    const role=roles.rows[0]
    const departmentByRole:Record<string,string>={lecturer:'Academic Affairs',admissions:'Admissions Office',finance:'Finance Department',librarian:'Library Services',hr:'Human Resources',content_editor:'Communications and Public Affairs',academic_officer:'Academic Registry'}
    const department=departmentByRole[role.code]||'Administration'
-   const staffIdResult=await client.query("SELECT 'GIIT/STAFF/'||to_char(current_date,'YYYY')||'/'||lpad(nextval('giit_staff_registration_seq')::text,6,'0') AS staff_id")
-   const staffId=staffIdResult.rows[0].staff_id as string
+   const expectedPrefix=staffIdPrefixByRole[role.code]||'ADMIN'
+   const staffId=p.institutionId
+   if(!staffId.startsWith('GIIT/'+expectedPrefix+'/'))throw new Error('The generated staff ID does not match the selected access role. Select the role again to generate a fresh ID.')
+   const existingId=await client.query('SELECT 1 FROM users WHERE institution_id=$1 LIMIT 1',[staffId])
+   if(existingId.rowCount)throw new Error('This generated staff ID has already been used. Select the role again to generate a fresh ID.')
    const emailPrefix=(p.email.split('@')[0]||'staff').toLowerCase().replace(/[^a-z0-9._-]/g,'').replace(/^[._-]+|[._-]+$/g,'').slice(0,48)||'staff'
    let username=emailPrefix
    let suffix=1
