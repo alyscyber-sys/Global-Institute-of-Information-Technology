@@ -37,7 +37,6 @@ const smtpConfigured=Boolean(mailHost&&mailUser&&mailPassword&&mailFrom)
 const mailer=smtpConfigured?nodemailer.createTransport({host:mailHost,port:mailPort,secure:process.env.MAILERSEND_SMTP_SECURE==='true'||process.env.SMTP_SECURE==='true',auth:{user:mailUser,pass:mailPassword}}):null
 const gmailOAuthClientConfigured=Boolean(process.env.GMAIL_OAUTH_CLIENT_ID&&process.env.GMAIL_OAUTH_CLIENT_SECRET&&process.env.GMAIL_OAUTH_ENCRYPTION_KEY&&process.env.GMAIL_USER)
 const gmailOAuthRedirectUri=process.env.GMAIL_OAUTH_REDIRECT_URI||'https://global-institute-of-information.onrender.com/api/admin/communications/gmail/oauth/callback'
-const gmailOAuthStates=new Map<string,number>()
 function gmailEncryptionKey(){const key=Buffer.from(process.env.GMAIL_OAUTH_ENCRYPTION_KEY||'','base64');if(key.length!==32)throw new Error('GMAIL_OAUTH_ENCRYPTION_KEY must be base64-encoded 32-byte key');return key}
 function encryptGmailRefreshToken(token:string){const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',gmailEncryptionKey(),iv),encrypted=Buffer.concat([cipher.update(token,'utf8'),cipher.final()]);return {encrypted:encrypted.toString('base64'),iv:iv.toString('base64'),tag:cipher.getAuthTag().toString('base64')}}
 function decryptGmailRefreshToken(row:{encrypted_refresh_token:string;iv:string;auth_tag:string}){const decipher=createDecipheriv('aes-256-gcm',gmailEncryptionKey(),Buffer.from(row.iv,'base64'));decipher.setAuthTag(Buffer.from(row.auth_tag,'base64'));return Buffer.concat([decipher.update(Buffer.from(row.encrypted_refresh_token,'base64')),decipher.final()]).toString('utf8')}
@@ -45,7 +44,16 @@ async function getGmailOAuthCredential(){if(!gmailOAuthClientConfigured)return n
 async function giitEmailReady(){return Boolean(mailer||await getGmailOAuthCredential())}
 async function sendGiitEmail(to:string,subject:string,textBody:string,htmlBody:string){
  const gmail=await getGmailOAuthCredential()
- if(gmail){const transport=nodemailer.createTransport({service:'gmail',auth:{type:'OAuth2',user:gmail.email,clientId:process.env.GMAIL_OAUTH_CLIENT_ID,clientSecret:process.env.GMAIL_OAUTH_CLIENT_SECRET,refreshToken:gmail.refreshToken}});return transport.sendMail({from:`GIIT Notifications <${gmail.email}>`,to,subject,text:textBody,html:htmlBody})}
+ if(gmail){
+  const tokenResponse=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:process.env.GMAIL_OAUTH_CLIENT_ID!,client_secret:process.env.GMAIL_OAUTH_CLIENT_SECRET!,refresh_token:gmail.refreshToken,grant_type:'refresh_token'})})
+  const tokenData=await tokenResponse.json() as {access_token?:string;error?:string};if(!tokenResponse.ok||!tokenData.access_token)throw new Error('Gmail OAuth token refresh failed: '+(tokenData.error||'No access token returned'))
+  const boundary='giit_'+randomBytes(18).toString('hex'),safeTo=to.replace(/[\r\n]/g,''),safeSubject=Buffer.from(subject.replace(/[\r\n]/g,''),'utf8').toString('base64')
+  const mime=[`From: GIIT Notifications <${gmail.email}>`,`To: ${safeTo}`,`Subject: =?UTF-8?B?${safeSubject}?=`,`MIME-Version: 1.0`,`Content-Type: multipart/alternative; boundary=\"${boundary}\"`,'',`--${boundary}`,'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',Buffer.from(textBody,'utf8').toString('base64'),`--${boundary}`,'Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64','',Buffer.from(htmlBody,'utf8').toString('base64'),`--${boundary}--`,''].join('\r\n')
+  const raw=Buffer.from(mime,'utf8').toString('base64').replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
+  const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:`Bearer ${tokenData.access_token}`,'Content-Type':'application/json'},body:JSON.stringify({raw})})
+  const result=await response.json() as {id?:string;error?:{message?:string}};if(!response.ok)throw new Error('Gmail API send failed: '+(result.error?.message||'Request rejected'))
+  return {messageId:result.id||'Gmail API accepted'}
+ }
  if(!mailer)throw new Error('GIIT email delivery is not configured. Connect Gmail OAuth or configure SMTP.')
  return mailer.sendMail({from:mailFrom,to,subject,text:textBody,html:htmlBody})
 }async function deliverFinanceNotice(input:{userId:string;invoiceId:string;email?:string|null;phone?:string|null;template:string;subject:string;message:string;whatsappPlaceholders?:string[]}){
@@ -202,23 +210,32 @@ app.get('/api/admin/users',requireSession,async(req,res,next)=>{try{
   if(!req.identity?.permissions.includes(permission)){res.status(403).json({error:'Insufficient permission'});return}
   next()
  }}
-app.get('/api/admin/communications/gmail/oauth/start',requireSession,adminPermission('users:manage'),(req,res)=>{
- if(!gmailOAuthClientConfigured){res.status(503).json({error:'Configure Gmail OAuth credentials in the backend environment first.'});return}
- const state=randomBytes(32).toString('hex');gmailOAuthStates.set(state,Date.now()+600000);for(const [key,expiry] of gmailOAuthStates)if(expiry<Date.now())gmailOAuthStates.delete(key)
- const params=new URLSearchParams({client_id:process.env.GMAIL_OAUTH_CLIENT_ID!,redirect_uri:gmailOAuthRedirectUri,response_type:'code',scope:'https://www.googleapis.com/auth/gmail.send',access_type:'offline',prompt:'consent',state})
- res.json({authorizationUrl:'https://accounts.google.com/o/oauth2/v2/auth?'+params.toString(),redirectUri:gmailOAuthRedirectUri,scope:'https://www.googleapis.com/auth/gmail.send'})
+app.get('/api/admin/communications/gmail/oauth/start',requireSession,adminPermission('users:manage'),async(req,res,next)=>{
+  if(!gmailOAuthClientConfigured){res.status(503).json({error:'Configure Gmail OAuth credentials in the backend environment first.'});return}
+  try{
+   const state=randomBytes(32).toString('hex'),stateHash=digest(state)
+   await pool.query('DELETE FROM gmail_oauth_states WHERE expires_at<=now()')
+   await pool.query("INSERT INTO gmail_oauth_states(state_hash,admin_user_id,expires_at) VALUES($1,$2,now()+($3 * interval '1 second'))",[stateHash,req.identity!.id,600])
+   const params=new URLSearchParams({client_id:process.env.GMAIL_OAUTH_CLIENT_ID!,redirect_uri:gmailOAuthRedirectUri,response_type:'code',scope:'https://www.googleapis.com/auth/gmail.send',access_type:'offline',prompt:'consent',state})
+   res.json({authorizationUrl:'https://accounts.google.com/o/oauth2/v2/auth?'+params.toString(),redirectUri:gmailOAuthRedirectUri,scope:'https://www.googleapis.com/auth/gmail.send'})
+  }catch(error){next(error)}
 })
 app.get('/api/admin/communications/gmail/oauth/callback',async(req,res)=>{
- const state=String(req.query.state||''),code=String(req.query.code||''),expiry=gmailOAuthStates.get(state);gmailOAuthStates.delete(state)
- if(!state||!expiry||expiry<Date.now()){res.status(400).send('GIIT Gmail authorization expired or was invalid. Return to the GIIT admin portal and reconnect.');return}
- if(req.query.error){res.status(400).send('Google authorization was declined. Return to GIIT and try again.');return}
- if(!gmailOAuthClientConfigured||!code){res.status(503).send('GIIT Gmail OAuth backend configuration is incomplete.');return}
- try{const response=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({code,client_id:process.env.GMAIL_OAUTH_CLIENT_ID!,client_secret:process.env.GMAIL_OAUTH_CLIENT_SECRET!,redirect_uri:gmailOAuthRedirectUri,grant_type:'authorization_code'})});const data=await response.json() as {refresh_token?:string;error?:string};if(!response.ok)throw new Error(data.error||'Google token exchange failed');if(!data.refresh_token)throw new Error('Google did not return a refresh token. Revoke GIIT app access in your Google Account and reconnect with consent.')
- const encrypted=encryptGmailRefreshToken(data.refresh_token);await pool.query(`INSERT INTO gmail_oauth_credentials(id,sender_email,encrypted_refresh_token,iv,auth_tag,connected_at) VALUES(1,$1,$2,$3,$4,now()) ON CONFLICT(id) DO UPDATE SET sender_email=EXCLUDED.sender_email,encrypted_refresh_token=EXCLUDED.encrypted_refresh_token,iv=EXCLUDED.iv,auth_tag=EXCLUDED.auth_tag,connected_at=now()`,[process.env.GMAIL_USER,encrypted.encrypted,encrypted.iv,encrypted.tag])
- res.status(200).send('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>GIIT Gmail connected</title></head><body style="font:16px Arial;max-width:620px;margin:12vh auto;padding:24px;color:#32145f"><h1>GIIT Gmail connected</h1><p>Your notification sender is authorized. Return to the GIIT admin portal and send a test email.</p></body></html>')
- }catch(error){res.status(500).send('GIIT Gmail connection failed. Check backend settings and try again. '+(error instanceof Error?error.message:'Unknown error'))}
+  const state=String(req.query.state||''),code=String(req.query.code||'')
+  if(req.query.error){res.status(400).send('Google authorization was declined. Return to GIIT and try again.');return}
+  if(!state||!code||!gmailOAuthClientConfigured){res.status(400).send('GIIT Gmail authorization was incomplete. Return to the GIIT admin portal and reconnect.');return}
+  try{
+   const authorization=await pool.query('DELETE FROM gmail_oauth_states WHERE state_hash=$1 AND expires_at>now() RETURNING admin_user_id',[digest(state)])
+   if(!authorization.rowCount){res.status(400).send('GIIT Gmail authorization expired or was invalid. Return to the GIIT admin portal and reconnect.');return}
+   const response=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({code,client_id:process.env.GMAIL_OAUTH_CLIENT_ID!,client_secret:process.env.GMAIL_OAUTH_CLIENT_SECRET!,redirect_uri:gmailOAuthRedirectUri,grant_type:'authorization_code'})})
+   const data=await response.json() as {refresh_token?:string;error?:string};if(!response.ok)throw new Error(data.error||'Google token exchange failed');if(!data.refresh_token)throw new Error('Google did not return a refresh token. Revoke GIIT app access in your Google Account and reconnect with consent.')
+   const encrypted=encryptGmailRefreshToken(data.refresh_token)
+   await pool.query(`INSERT INTO gmail_oauth_credentials(id,sender_email,encrypted_refresh_token,iv,auth_tag,connected_at) VALUES(1,$1,$2,$3,$4,now()) ON CONFLICT(id) DO UPDATE SET sender_email=EXCLUDED.sender_email,encrypted_refresh_token=EXCLUDED.encrypted_refresh_token,iv=EXCLUDED.iv,auth_tag=EXCLUDED.auth_tag,connected_at=now()`,[process.env.GMAIL_USER,encrypted.encrypted,encrypted.iv,encrypted.tag])
+   await pool.query("INSERT INTO audit_log(actor_user_id,action,target_type) VALUES($1,'communications.gmail.connected','gmail_oauth')",[authorization.rows[0].admin_user_id])
+   res.status(200).send('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>GIIT Gmail connected</title></head><body style="font:16px Arial;max-width:620px;margin:12vh auto;padding:24px;color:#32145f"><h1>GIIT Gmail connected</h1><p>Your notification sender is authorized. Return to the GIIT admin portal and send a test email.</p></body></html>')
+  }catch(error){res.status(500).send('GIIT Gmail connection failed. Check backend settings and try again. '+(error instanceof Error?error.message:'Unknown error'))}
 })
-app.get('/api/admin/communications/status',requireSession,adminPermission('users:manage'),async(_req,res,next)=>{
+app.get('/api/admin/communications/status' ,requireSession,adminPermission('users:manage'),async(_req,res,next)=>{
  try{const gmail=await getGmailOAuthCredential();res.json({gmail:{configured:Boolean(gmail),provider:gmail?'Gmail OAuth':smtpConfigured?(mailersendSmtpConfigured?'MailerSend':'SMTP'):'Not configured',host:gmail?'gmail.com':mailHost||null,senderConfigured:Boolean(gmail?.email||mailFrom),sender:gmail?.email||null,oauthClientConfigured:gmailOAuthClientConfigured},email:{configured:Boolean(gmail)||smtpConfigured,provider:gmail?'Gmail OAuth':mailersendSmtpConfigured?'MailerSend':smtpConfigured?'SMTP':'Not configured',host:gmail?'gmail.com':mailHost||null,senderConfigured:Boolean(gmail?.email||mailFrom)},infobip:getInfobipStatus()})}catch(error){next(error)}
 })
 app.post('/api/admin/communications/test',requireSession,adminPermission('users:manage'),async(req,res,next)=>{
