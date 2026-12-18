@@ -496,9 +496,18 @@ app.get('/api/staff/admissions/applications',requireSession,adminPermission('adm
   FROM admissions_applications WHERE status<>'converted' ORDER BY submitted_at DESC LIMIT 500`);res.json({applications:q.rows})}catch(e){next(e)}
 })
 // Student accounts are created automatically inside the admissions approval transaction.\n// Student portal APIs: all records are scoped to the authenticated student identity.
-const requireStudent=(req:Request,res:Response,next:NextFunction)=>{
- if(!req.identity?.roles.includes('student')){res.status(403).json({error:'A student account is required.'});return}
- next()
+const requireStudent=async(req:Request,res:Response,next:NextFunction)=>{
+ try{
+  if(req.identity?.roles.includes('student')){next();return}
+  // Older, legitimately provisioned student accounts may have account_type='student'
+  // and a student profile but be missing the role link. Treat that verified profile
+  // as the student entitlement; never infer student access from a display name or login alone.
+  const eligible=await pool.query(`SELECT 1 FROM users u
+   WHERE u.id=$1 AND u.account_type='student'
+   AND EXISTS(SELECT 1 FROM student_profiles sp WHERE sp.user_id=u.id)`,[req.identity!.id])
+  if(!eligible.rowCount){res.status(403).json({error:'This signed-in account is not linked to an approved GIIT student profile. Sign in with your GIIT student registration number or contact Admissions.'});return}
+  next()
+ }catch(e){next(e)}
 }
 app.get('/api/student/profile',requireSession,requireStudent,async(req,res,next)=>{
  try{
