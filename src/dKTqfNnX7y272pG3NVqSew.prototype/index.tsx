@@ -29,7 +29,7 @@ export const folders = [
 const protectedScreens = new Set(['hFVBFKz5p94s2FkevA2BnC','i35gZFTZ6TsRWs79uK66My','n8ryobgr658oEMTCeYgb36','ak3MBFKXojSbCdfQNMTcmY','f15JF4ZtrriyTb7AfMh9aG','kVVVuJAwdeAffptTNN64H5'])
 export default function Prototype(props: Partial<typeof args> & { start?: string }) {
  const { start, registrationHold, recordsState } = { ...args, ...props }
- const [screen,setScreen] = useState(()=>{const saved=window.history.state?.giitRoute?.screen;return typeof saved==='string'?saved:(start ?? 'nkeNnTr4Shk7qioAkXEopW')})
+ const [screen,setScreen] = useState(start ?? 'nkeNnTr4Shk7qioAkXEopW')
  const [session,setSession] = useState<GiitSession|null>(null)
  const [sessionChecked,setSessionChecked] = useState(false)
  React.useEffect(()=>{let live=true;void giitAuth.getSession().then(s=>{if(live)setSession(s)}).catch(()=>{if(live)setSession(null)}).finally(()=>{if(live)setSessionChecked(true)});return()=>{live=false}},[])
