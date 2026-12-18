@@ -25,6 +25,12 @@ export default {
       return fetch(proxyRequest)
     }
 
+    // Serve the release-specific HTML entrypoint so Cloudflare cannot reuse a stale cached index.html.
+    if (incoming.pathname === '/' || incoming.pathname === '/index.html') {
+      const releaseIndex = new URL('/giit-index-3e92b1e.html', incoming.origin)
+      return env.ASSETS.fetch(new Request(releaseIndex, request))
+    }
+
     return env.ASSETS.fetch(request)
   }
 }
