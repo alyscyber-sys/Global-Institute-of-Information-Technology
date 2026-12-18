@@ -1,4 +1,4 @@
-﻿CREATE TABLE IF NOT EXISTS gmail_oauth_credentials (
+CREATE TABLE IF NOT EXISTS gmail_oauth_credentials (
   id SMALLINT PRIMARY KEY CHECK (id = 1),
   sender_email TEXT NOT NULL,
   encrypted_refresh_token TEXT NOT NULL,
