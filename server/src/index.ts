@@ -266,17 +266,10 @@ app.post('/api/admin/lecturer-access/requests/:id/provision',requireSession,admi
   try{const q=await pool.query("SELECT code,name FROM roles WHERE code NOT IN ('administrator','system_administrator') ORDER BY name");res.json({roles:q.rows})}catch(e){next(e)}
  })
  const createUserSchema=z.object({
-  username:z.string().trim().min(3).max(64).regex(/^[a-zA-Z0-9._-]+$/),
   displayName:z.string().trim().min(2).max(120),
-  email:z.string().trim().email().optional().or(z.literal('')),
+  email:z.string().trim().email(),
   accountType:z.literal('staff'),
-  institutionId:z.string().trim().min(2).max(80),
-  department:z.string().trim().min(2).max(120),
-  programmeCode:z.string().trim().max(24).optional(),
-  programmeName:z.string().trim().max(160).optional(),
-  yearOfStudy:z.number().int().min(1).max(10).optional(),
-  studyMode:z.enum(['Day','Evening','Weekend','Distance','Online']).optional(),
-  roleCodes:z.array(z.string().min(2).max(64)).min(1).max(5),
+  roleCodes:z.array(z.string().min(2).max(64)).length(1),
   password:z.string().min(8).max(128)
  })
  app.post('/api/admin/users',requireSession,adminPermission('users:manage'),async(req,res,next)=>{
@@ -286,13 +279,21 @@ app.post('/api/admin/lecturer-access/requests/:id/provision',requireSession,admi
   try{
    const passwordHash=await argon2.hash(p.password,{type:argon2.argon2id,memoryCost:19456,timeCost:2,parallelism:1})
    await client.query('BEGIN')
+   const roles=await client.query("SELECT id,code,name FROM roles WHERE code=ANY($1::text[]) AND code NOT IN ('administrator','system_administrator','student')",[p.roleCodes])
+   if(roles.rowCount!==1)throw new Error('Select one valid staff access role.')
+   const role=roles.rows[0]
+   const departmentByRole:Record<string,string>={lecturer:'Academic Affairs',admissions:'Admissions Office',finance:'Finance Department',librarian:'Library Services',hr:'Human Resources',content_editor:'Communications and Public Affairs',academic_officer:'Academic Registry'}
+   const department=departmentByRole[role.code]||'Administration'
+   const staffIdResult=await client.query("SELECT 'GIIT/STAFF/'||to_char(current_date,'YYYY')||'/'||lpad(nextval('giit_staff_registration_seq')::text,6,'0') AS staff_id")
+   const staffId=staffIdResult.rows[0].staff_id as string
+   const emailPrefix=p.email.split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g,'').replace(/^[._-]+|[._-]+$/g,'').slice(0,48)||'staff'
+   let username=emailPrefix
+   let suffix=1
+   while((await client.query('SELECT 1 FROM users WHERE lower(username)=lower($1) OR lower(email)=lower($2) LIMIT 1',[username,p.email])).rowCount){username=emailPrefix+'.'+suffix++;if(suffix>10000)throw new Error('Could not generate a unique username for this email.')}
    const created=await client.query(
     `INSERT INTO users(username,email,display_name,password_hash,account_type,institution_id,department,status,verification_status)
      VALUES($1,$2,$3,$4,$5,$6,$7,'disabled','pending') RETURNING id,username,email,display_name,account_type,institution_id,department,status,verification_status,created_at`,
-    [p.username,p.email||null,p.displayName,passwordHash,p.accountType,p.institutionId,p.department])
-   const roles=await client.query("SELECT id,code FROM roles WHERE code=ANY($1::text[]) AND code NOT IN ('administrator','system_administrator')",[p.roleCodes])
-   if(roles.rowCount!==p.roleCodes.length)throw new Error('One or more selected roles do not exist')
-   if(p.roleCodes.includes('student'))throw new Error('Student identities must be provisioned from an approved admissions application.')
+    [username,p.email,p.displayName,passwordHash,p.accountType,staffId,department])
    for(const role of roles.rows)await client.query('INSERT INTO user_roles(user_id,role_id) VALUES($1,$2)',[created.rows[0].id,role.id])
    await client.query('INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,$2,$3,$4)',
     [req.identity!.id,'identity.user.created','user',created.rows[0].id])

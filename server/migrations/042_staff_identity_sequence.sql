@@ -1,0 +1,1 @@
+CREATE SEQUENCE IF NOT EXISTS giit_staff_registration_seq START WITH 1 INCREMENT BY 1;
