@@ -238,27 +238,28 @@ app.patch('/api/admin/lecturer-access/requests/:id',requireSession,adminPermissi
  }catch(e){next(e)}
 })
 app.post('/api/admin/lecturer-access/requests/:id/provision',requireSession,adminPermission('users:manage'),async(req,res,next)=>{
- const p=z.object({username:z.string().trim().min(3).max(64).regex(/^[a-zA-Z0-9._-]+$/)}).safeParse(req.body)
- if(!p.success){res.status(400).json({error:'Enter a valid institutional username.'});return}
  const client=await pool.connect()
  try{
   const rawToken=randomBytes(16).toString('base64url'),temporaryHash=await argon2.hash(randomBytes(48).toString('base64url'),{type:argon2.argon2id,memoryCost:19456,timeCost:2,parallelism:1})
   await client.query('BEGIN')
-  const request=await client.query("SELECT * FROM lecturer_access_requests WHERE id=$1 AND status='approved' AND provisioned_user_id IS NULL AND contact_confirmed_at IS NOT NULL AND verification_status='verified' FOR UPDATE",[req.params.id])
-  if(!request.rowCount){await client.query('ROLLBACK');res.status(409).json({error:'The lecturer request must be approved before account provisioning.'});return}
+  const request=await client.query("SELECT * FROM lecturer_access_requests WHERE id=$1 AND status IN ('submitted','under_review','approved') AND provisioned_user_id IS NULL FOR UPDATE",[req.params.id])
+  if(!request.rowCount){await client.query('ROLLBACK');res.status(409).json({error:'This lecturer request has already been processed or is no longer awaiting approval.'});return}
   const a=request.rows[0]
+  // The authorised administrator's single approval action confirms the request and provisions the staff identity.
+  // The activation token is single-use and is the lecturer's final identity-verification / password-setup step.
+  const staffUsername=a.staff_number
   const created=await client.query(`INSERT INTO users(username,email,display_name,password_hash,account_type,institution_id,department,status,verification_status)
    VALUES($1,$2,$3,$4,'staff',$5,$6,'disabled','pending')
    RETURNING id,username,email,display_name,institution_id,department,status,verification_status`,
-   [p.data.username,a.email,a.full_name,temporaryHash,a.staff_number,a.department])
+   [staffUsername,a.email,a.full_name,temporaryHash,a.staff_number,a.department])
   const role=await client.query("SELECT id FROM roles WHERE code='lecturer'")
   if(!role.rowCount)throw new Error('Lecturer role is not configured.')
   await client.query('INSERT INTO user_roles(user_id,role_id) VALUES($1,$2)',[created.rows[0].id,role.rows[0].id])
   await client.query("INSERT INTO user_activation_tokens(user_id,token_hash,expires_at) VALUES($1,$2,'infinity'::timestamptz)",[created.rows[0].id,digest(rawToken)])
-  await client.query("UPDATE lecturer_access_requests SET status='converted',provisioned_user_id=$1,reviewer_user_id=$2,updated_at=now() WHERE id=$3",[created.rows[0].id,req.identity!.id,req.params.id])
-  await client.query("INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,'lecturer.account.provisioned','user',$2)",[req.identity!.id,created.rows[0].id])
+  await client.query("UPDATE lecturer_access_requests SET status='converted',decision_notes='Approved and staff identity provisioned by authorised GIIT administrator.',reviewer_user_id=$1,provisioned_user_id=$2,updated_at=now() WHERE id=$3",[req.identity!.id,created.rows[0].id,req.params.id])
+  await client.query("INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,'lecturer.access.approved_and_account_provisioned','user',$2)",[req.identity!.id,created.rows[0].id])
   await client.query('COMMIT')
-  res.status(201).json({lecturer:created.rows[0],activationToken:rawToken,activationLifetime:'single_use',message:'Lecturer account created. Share the one-time activation token privately. It does not expire, but it becomes invalid immediately after successful activation.'})
+  res.status(201).json({lecturer:created.rows[0],activationToken:rawToken,activationLifetime:'single_use',message:'Lecturer request approved and staff account created. Share the one-time activation code privately. The lecturer uses the staff ID as username and the code to verify identity and set a password.'})
  }catch(e){await client.query('ROLLBACK');if((e as {code?:string}).code==='23505'){res.status(409).json({error:'The username, email or staff number is already registered.'});return}next(e)}finally{client.release()}
 })
 
