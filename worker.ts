@@ -28,14 +28,29 @@ export default {
     // Let Cloudflare Assets serve the Vite build entrypoint and SPA routes.
     // Never cache HTML: browsers must always receive the current manifest of
     // hashed JS/CSS files after deployment. Hashed assets remain cacheable.
-    const assetResponse = await env.ASSETS.fetch(request)
+    // Bypass any edge-level "cache everything" rule for document requests.
+    // A unique internal query prevents an older HTML manifest being reused,
+    // while leaving the browser-visible URL unchanged and hashed assets cached.
+    const isDocumentRequest =
+      request.method === 'GET' && (request.headers.get('accept') || '').includes('text/html')
+    const assetRequest = isDocumentRequest
+      ? (() => {
+          const freshUrl = new URL(request.url)
+          freshUrl.searchParams.set('__giit_document', crypto.randomUUID())
+          return new Request(freshUrl.toString(), request)
+        })()
+      : request
+    const assetResponse = await env.ASSETS.fetch(assetRequest)
     const contentType = assetResponse.headers.get('content-type') || ''
     if (contentType.includes('text/html')) {
       const headers = new Headers(assetResponse.headers)
-      headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+      headers.set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0')
       headers.set('Pragma', 'no-cache')
       headers.set('Expires', '0')
       headers.set('CDN-Cache-Control', 'no-store')
+      // Cloudflare-specific directive takes precedence over generic CDN cache
+      // rules and prevents stale HTML from surviving an asset deployment.
+      headers.set('Cloudflare-CDN-Cache-Control', 'no-store')
       return new Response(assetResponse.body, {
         status: assetResponse.status,
         statusText: assetResponse.statusText,
