@@ -25,15 +25,23 @@ export default {
       return fetch(proxyRequest)
     }
 
-    // Serve the current build entrypoint and prevent a stale HTML shell from referencing old assets.
-    if (incoming.pathname === '/' || incoming.pathname === '/index.html') {
-      const indexUrl = new URL('/giit-lecturer-live-c9f47a8.html', incoming.origin)
-      const response = await env.ASSETS.fetch(new Request(indexUrl, request))
-      const headers = new Headers(response.headers)
-      headers.set('Cache-Control', 'no-store, no-cache, must-revalidate')
-      return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+    // Let Cloudflare Assets serve the Vite build entrypoint and SPA routes.
+    // Never cache HTML: browsers must always receive the current manifest of
+    // hashed JS/CSS files after deployment. Hashed assets remain cacheable.
+    const assetResponse = await env.ASSETS.fetch(request)
+    const contentType = assetResponse.headers.get('content-type') || ''
+    if (contentType.includes('text/html')) {
+      const headers = new Headers(assetResponse.headers)
+      headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+      headers.set('Pragma', 'no-cache')
+      headers.set('Expires', '0')
+      headers.set('CDN-Cache-Control', 'no-store')
+      return new Response(assetResponse.body, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers
+      })
     }
-
-    return env.ASSETS.fetch(request)
+    return assetResponse
   }
 }

@@ -12,10 +12,28 @@
     <title>GIIT | Global Institute of Information Technology</title>
     <style>
       html, body, #root { min-height: 100%; margin: 0; }
+      body { background: #100e18; color: #f8f5fc; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+      .giit-startup { min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; background: radial-gradient(ellipse at 50% 0%, #32145f 0%, #171321 48%, #100e18 100%); }
+      .giit-startup-card { width: min(100%, 460px); padding: 30px; border: 1px solid rgba(255,255,255,.14); border-radius: 20px; background: rgba(25,22,35,.92); box-shadow: 0 24px 80px rgba(0,0,0,.28); text-align: center; }
+      .giit-startup-mark { color: #f28c28; font-size: 12px; font-weight: 800; letter-spacing: .18em; }
+      .giit-startup h1 { margin: 12px 0 8px; font: 600 25px Georgia,serif; }
+      .giit-startup p { color: #c8bfd6; font-size: 13px; line-height: 1.6; }
+      .giit-startup-track { height: 4px; margin: 22px auto 0; max-width: 220px; overflow: hidden; border-radius: 9px; background: #393047; }
+      .giit-startup-track span { display: block; width: 40%; height: 100%; border-radius: 9px; background: #f28c28; animation: giit-load 1.2s ease-in-out infinite alternate; }
+      @keyframes giit-load { from { transform: translateX(0); } to { transform: translateX(150%); } }
     </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="giit-startup" role="status" aria-live="polite">
+        <section class="giit-startup-card">
+          <div class="giit-startup-mark">GLOBAL INSTITUTE OF INFORMATION TECHNOLOGY</div>
+          <h1>Preparing your digital campus</h1>
+          <p>GIIT is securely loading the website and your university services. Please wait a moment.</p>
+          <div class="giit-startup-track"><span></span></div>
+        </section>
+      </main>
+    </div>
     <script type="module" src="/src/dKTqfNnX7y272pG3NVqSew.prototype/__mp-prototype-entry.tsx"></script>
   </body>
 </html>

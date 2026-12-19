@@ -299,11 +299,43 @@ function Unbuilt() {
   return <div data-mp-placeholder className="min-h-full w-full" />
 }
 
-// One root per page. A hot update runs this module again, and Fast Refresh
-// re-renders what it redefined inside the root already there.
+class GiitStartupErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  state = { error: null as Error | null }
+
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error('GIIT application startup/render error', error, info.componentStack)
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, boxSizing: 'border-box', background: '#100e18', color: '#f8f5fc', fontFamily: 'system-ui,sans-serif' }}>
+          <section role="alert" style={{ width: 'min(100%,560px)', padding: 28, border: '1px solid #59456f', borderRadius: 18, background: '#1b1725', boxShadow: '0 24px 70px rgba(0,0,0,.3)' }}>
+            <p style={{ color: '#f28c28', fontSize: 12, fontWeight: 800, letterSpacing: '.16em' }}>GIIT DIGITAL CAMPUS</p>
+            <h1 style={{ fontSize: 24, margin: '12px 0' }}>The page could not finish loading</h1>
+            <p style={{ color: '#c8bfd6', lineHeight: 1.6 }}>Your account and university records have not been changed. Please reload the page. If this happens again, share the technical detail below with GIIT ICT.</p>
+            <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', padding: 12, borderRadius: 8, background: '#100e18', color: '#e7dff0', fontSize: 12 }}>{this.state.error.message}</pre>
+            <button onClick={() => window.location.reload()} style={{ marginTop: 12, padding: '11px 18px', border: 0, borderRadius: 9, background: '#f28c28', color: '#1b1420', fontWeight: 700, cursor: 'pointer' }}>Reload GIIT</button>
+          </section>
+        </main>
+      )
+    }
+    return this.props.children
+  }
+}
+
+// One root per page. Keep a visible fallback and catch render failures so
+// startup problems never leave the GIIT website as a blank white page.
 const rootEl = document.getElementById('root')
 if (rootEl && !hot?.data.root) {
   const root = ReactDOM.createRoot(rootEl)
-  root.render(<Root />)
+  root.render(<GiitStartupErrorBoundary><Root /></GiitStartupErrorBoundary>)
   if (hot) hot.data.root = root
 }
