@@ -253,7 +253,9 @@ app.post('/api/ai/assistant/chat',requireSession,giitAiLimiter,async(req,res,nex
  if(!parsed.success){res.status(400).json({error:'Send a supported GIIT portal and between 1 and 12 short chat messages.'});return}
  const portal=giitAiPortalRules[parsed.data.portal]
  if(!portal){res.status(400).json({error:'This GIIT portal assistant is not configured.'});return}
- if(!req.identity!.roles.some(role=>portal.roles.includes(role))){res.status(403).json({error:'Your GIIT account is not authorised to use this portal assistant.'});return}
+ const newsroomPermissionAccess=parsed.data.portal==='newsroom'&&req.identity!.permissions.includes('news:read_admin')
+ const roleAccess=req.identity!.roles.some(role=>portal.roles.includes(role))
+ if(!roleAccess&&!newsroomPermissionAccess){res.status(403).json({error:'Your GIIT account is not authorised to use this portal assistant.'});return}
  try{
   const setting=await pool.query('SELECT enabled FROM giit_ai_assistant_settings WHERE id=1')
   if(!setting.rows[0]?.enabled){res.status(503).json({error:'GIIT Portal AI is currently switched off by the Super Administrator.'});return}
