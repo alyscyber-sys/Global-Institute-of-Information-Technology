@@ -1,0 +1,14 @@
+{
+  "id": "/",
+  "name": "Global Institute of Information Technology",
+  "short_name": "GIIT",
+  "description": "GIIT Digital Campus — Ready for the future.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#32145F",
+  "theme_color": "#32145F",
+  "icons": [
+    { "src": "/giit-app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

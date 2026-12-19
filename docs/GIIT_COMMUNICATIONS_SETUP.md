@@ -24,6 +24,23 @@ GIIT uses one backend communications service. Keep all provider credentials in `
 
 Google recommends Sign in with Google/OAuth where supported; app passwords are a compatibility option and require 2-Step Verification. Do not use the normal Gmail password.
 
+## Meta WhatsApp Cloud API (preferred for GIIT WhatsApp)
+
+1. Create a Meta developer app and add the WhatsApp product.
+2. Connect a GIIT-owned dedicated number to the GIIT WhatsApp Business Account and complete Meta's verification steps.
+3. Create a System User in the GIIT business portfolio and assign the WhatsApp account and app assets. Generate a server-side token with the WhatsApp Business Messaging and Management permissions required by the setup.
+4. In the WhatsApp API Setup panel, copy the Phone Number ID. Do not use the visible phone number as the ID.
+5. Create a WhatsApp Utility template named `giit_invoice_notice` with four body placeholders in this order: student name, invoice number, amount (UGX), due date. Submit it for approval. The exact template name and language must match the API settings.
+6. Set these secrets on the production API host (Render), not in the browser, frontend `.env`, or Git:
+   - `META_WA_ACCESS_TOKEN`
+   - `META_WA_PHONE_NUMBER_ID`
+   - `META_WA_API_VERSION=v27.0`
+   - `META_WA_INVOICE_TEMPLATE=giit_invoice_notice`
+   - `META_WA_TEMPLATE_LANGUAGE=en_US` (use the approved template language code)
+7. Restart/redeploy the API. The administrator communications status endpoint reports Meta WhatsApp configuration without revealing secrets. The existing Finance invoice and reminder flows automatically prefer Meta Cloud API when configured; Infobip remains the fallback.
+
+Use an approved Utility template for business-initiated invoice notices and reminders, and obtain documented WhatsApp opt-in from students. Do not send unsolicited messages. Keep tokens server-side and rotate/revoke them if exposed.
+
 ## Infobip setup
 
 1. Create a GIIT business account at Infobip and verify the account.

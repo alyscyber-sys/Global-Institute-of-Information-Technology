@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 569 351">
+  <rect width="569" height="351" fill="#fff"/>
+  <path d="M88 17 L559 17 L511 282 L17 282 Z" fill="#F4B900" stroke="#8B00D8" stroke-width="8"/>
+  <g font-family="Arial,Helvetica,sans-serif" font-style="italic" font-weight="900">
+    <text x="47" y="248" font-size="218" letter-spacing="-20" fill="#050505">G</text>
+    <text x="177" y="248" font-size="218" letter-spacing="-20" fill="#F20B16">I</text>
+    <text x="249" y="248" font-size="218" letter-spacing="-20" fill="#050505">IT</text>
+  </g>
+  <g transform="translate(260 91)">
+    <ellipse cx="0" cy="0" rx="43" ry="52" fill="#fff" stroke="#ed1c24" stroke-width="3"/>
+    <g fill="none" stroke="#ed1c24" stroke-width="2">
+      <ellipse rx="14" ry="52"/><ellipse rx="28" ry="52"/>
+      <path d="M-41 -28H41M-43 -14H43M-43 0H43M-41 15H41M-35 30H35M-23 43H23"/>
+      <path d="M-40 -39Q0 -20 40 -39M-42 39Q0 19 42 39"/>
+    </g>
+    <ellipse cx="0" cy="0" rx="82" ry="23" fill="none" stroke="#ed1c24" stroke-width="7" transform="rotate(36)"/>
+    <path d="M-52 -42Q0 -75 49 -40" fill="none" stroke="#ed1c24" stroke-width="4"/>
+  </g>
+  <path d="M15 289H513Q504 337 463 337H0Z" fill="#A000F0"/>
+  <text x="260" y="324" text-anchor="middle" fill="#fff" font-family="Arial,Helvetica,sans-serif" font-size="31" font-style="italic">Ready for the future</text>
+</svg>

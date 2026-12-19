@@ -12,7 +12,7 @@ import { resolve, extname } from 'node:path'
 import argon2 from 'argon2'
 import { z } from 'zod'
 import { pool } from './db.js'
-import { getInfobipStatus, sendInfobipSms, sendInfobipWhatsAppTemplate } from './communications.js'
+import { getInfobipStatus, getMetaWhatsAppStatus, sendInfobipSms, sendInfobipWhatsAppTemplate, sendGiitWhatsAppTemplate } from './communications.js'
 import { makeFinancePdf } from './finance-pdf.js'
 
 const app=express(), production=process.env.NODE_ENV==='production'
@@ -63,7 +63,7 @@ async function sendGiitEmail(to:string,subject:string,textBody:string,htmlBody:s
   if(to){try{
    if(channel==='email'){const info=await sendGiitEmail(to,input.subject,input.message,'<p>'+input.message.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</p>');provider=String(info.messageId||'SMTP accepted')}
    else if(channel==='sms'){if(!getInfobipStatus().smsConfigured)throw new Error('GIIT SMS channel is not configured');const result=await sendInfobipSms(to,input.message);provider=JSON.stringify(result).slice(0,900)}
-   else{if(!getInfobipStatus().whatsappConfigured||!process.env.INFOBIP_WHATSAPP_INVOICE_TEMPLATE)throw new Error('GIIT WhatsApp sender or INFOBIP_WHATSAPP_INVOICE_TEMPLATE is not configured');const result=await sendInfobipWhatsAppTemplate(to,input.whatsappPlaceholders||[input.message],process.env.INFOBIP_WHATSAPP_INVOICE_TEMPLATE);provider=JSON.stringify(result).slice(0,900)}
+   else{const configuredTemplate=getMetaWhatsAppStatus().configured?process.env.META_WA_INVOICE_TEMPLATE:process.env.INFOBIP_WHATSAPP_INVOICE_TEMPLATE;if(!configuredTemplate)throw new Error('GIIT WhatsApp is not ready. Configure Meta Cloud API credentials and an approved META_WA_INVOICE_TEMPLATE.');const result=await sendGiitWhatsAppTemplate(to,input.whatsappPlaceholders||[input.message],configuredTemplate);provider=JSON.stringify(result).slice(0,900)}
    status='sent'
   }catch(error){status='failed';provider=error instanceof Error?error.message:'Delivery failed'}}
   await pool.query('INSERT INTO notification_delivery_log(user_id,invoice_id,recipient,channel,template,status,provider_message) VALUES($1,$2,$3,$4,$5,$6,$7)',[input.userId,input.invoiceId,to||'No contact on file',channel,input.template,status,provider]).catch(()=>{})
@@ -235,8 +235,85 @@ app.get('/api/admin/communications/gmail/oauth/callback',async(req,res)=>{
    res.status(200).send('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>GIIT Gmail connected</title></head><body style="font:16px Arial;max-width:620px;margin:12vh auto;padding:24px;color:#32145f"><h1>GIIT Gmail connected</h1><p>Your notification sender is authorized. Return to the GIIT admin portal and send a test email.</p></body></html>')
   }catch(error){res.status(500).send('GIIT Gmail connection failed. Check backend settings and try again. '+(error instanceof Error?error.message:'Unknown error'))}
 })
+// GIIT Contact Centre: scoped recipient discovery and outbound institutional email.
+function contactCentreScope(identity:Identity){
+ const admin=identity.permissions.includes('users:manage');
+ const admissions=identity.permissions.includes('admissions:manage');
+ const finance=identity.permissions.includes('finance:manage');
+ const academics=identity.permissions.includes('academics:manage');
+ const lecturer=identity.roles.includes('lecturer');
+ return {admin,admissions,finance,academics,lecturer,allowed:admin||admissions||finance||academics||lecturer}
+}
+app.get('/api/staff/contact-centre/recipients',requireSession,async(req,res,next)=>{
+ const scope=contactCentreScope(req.identity!);
+ if(!scope.allowed){res.status(403).json({error:'Your role is not authorised to use the Contact Centre.'});return}
+ const search=String(req.query.q||'').trim().slice(0,120);
+ try{
+  const q=await pool.query(`SELECT * FROM (
+   SELECT a.id::text target_id,'applicant'::text target_type,a.full_name display_name,a.email,a.phone,a.application_number reference,a.intended_programme context,a.status
+   FROM admissions_applications a WHERE a.status NOT IN ('rejected','withdrawn') AND ($2 OR $3 OR $4)
+   UNION ALL
+   SELECT u.id::text target_id,'student'::text target_type,u.display_name,u.email,COALESCE((SELECT a.phone FROM admissions_applications a WHERE a.student_user_id=u.id ORDER BY a.submitted_at DESC LIMIT 1),'') phone,sp.student_number reference,sp.programme_name context,'active'::text status
+   FROM student_profiles sp JOIN users u ON u.id=sp.user_id WHERE u.status='active' AND ($2 OR $4 OR $5 OR $6)
+    AND ($2 OR $4 OR $5 OR EXISTS(SELECT 1 FROM lecturer_course_allocations la JOIN student_enrolments se ON se.offering_id=la.offering_id WHERE la.lecturer_user_id=$1 AND la.active=true AND se.student_user_id=u.id AND se.status='approved'))
+  ) contacts WHERE ($7='' OR display_name ILIKE '%'||$7||'%' OR email ILIKE '%'||$7||'%' OR reference ILIKE '%'||$7||'%' OR context ILIKE '%'||$7||'%') ORDER BY display_name LIMIT 100`,
+  [req.identity!.id,scope.admin,scope.admissions,scope.finance,scope.academics,scope.lecturer,search]);
+  res.json({recipients:q.rows})
+ }catch(e){next(e)}
+});
+app.get('/api/staff/contact-centre/messages',requireSession,async(req,res,next)=>{
+ const scope=contactCentreScope(req.identity!);
+ if(!scope.allowed){res.status(403).json({error:'Contact Centre access denied.'});return}
+ try{
+  const depts=[...(scope.admissions?['admissions']:[]),...(scope.finance?['finance']:[]),...(scope.academics?['academic']:[])];
+  const q=await pool.query(`SELECT m.id,m.recipient_type,m.recipient_reference,m.recipient_name,m.recipient_email,m.subject,m.body,m.status,m.provider_message_id,m.created_at,u.display_name sender_name,m.department
+   FROM contact_centre_messages m JOIN users u ON u.id=m.sender_user_id
+   WHERE ($2 OR m.sender_user_id=$1 OR m.department=ANY($3::text[]))
+   ORDER BY m.created_at DESC LIMIT 100`,[req.identity!.id,scope.admin,depts]);
+  res.json({messages:q.rows})
+ }catch(e){next(e)}
+});
+app.post('/api/staff/contact-centre/messages',requireSession,async(req,res,next)=>{
+ const scope=contactCentreScope(req.identity!);
+ if(!scope.allowed){res.status(403).json({error:'Contact Centre access denied.'});return}
+ const p=z.object({recipientType:z.enum(['applicant','student']),recipientId:z.string().uuid(),subject:z.string().trim().min(3).max(180),body:z.string().trim().min(3).max(12000)}).safeParse(req.body);
+ if(!p.success){res.status(400).json({error:'Choose a valid recipient and provide an email subject and message.'});return}
+ const department=scope.admin?'administration':scope.admissions?'admissions':scope.finance?'finance':'academic';
+ try{
+  let recipient:any;
+  if(p.data.recipientType==='applicant'){
+   if(!(scope.admin||scope.admissions||scope.finance)){res.status(403).json({error:'Lecturers cannot access applicant records.'});return}
+   const q=await pool.query("SELECT id,full_name display_name,email,application_number reference FROM admissions_applications WHERE id=$1 AND status NOT IN ('rejected','withdrawn')",[p.data.recipientId]);
+   recipient=q.rows[0]
+  }else{
+   const q=await pool.query(`SELECT u.id,u.display_name,u.email,sp.student_number reference FROM student_profiles sp JOIN users u ON u.id=sp.user_id
+    WHERE u.id=$1 AND u.status='active' AND ($2 OR $3 OR $4 OR EXISTS(SELECT 1 FROM lecturer_course_allocations la JOIN student_enrolments se ON se.offering_id=la.offering_id WHERE la.lecturer_user_id=$5 AND la.active=true AND se.student_user_id=u.id AND se.status='approved'))`,
+    [p.data.recipientId,scope.admin,scope.finance,scope.academics,req.identity!.id]);
+   recipient=q.rows[0]
+  }
+  if(!recipient){res.status(404).json({error:'Recipient was not found or is outside your authorised group.'});return}
+  if(!recipient.email||!recipient.email.includes('@')){res.status(409).json({error:'This recipient does not have a valid email address on record.'});return}
+  const saved=await pool.query(`INSERT INTO contact_centre_messages(sender_user_id,department,recipient_type,recipient_id,recipient_reference,recipient_name,recipient_email,subject,body,status)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'sending') RETURNING id`,
+   [req.identity!.id,department,p.data.recipientType,recipient.id,recipient.reference,recipient.display_name,recipient.email,p.data.subject,p.data.body]);
+  try{
+   const safeBody=p.data.body.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r?\n/g,'<br>');
+   const html='<div><p>'+safeBody+'</p><hr><p>Global Institute of Information Technology (GIIT)<br>Sent by '+req.identity!.display_name+' · '+department+'</p></div>';
+   const sent=await sendGiitEmail(recipient.email,p.data.subject,p.data.body,html);
+   await pool.query("UPDATE contact_centre_messages SET status='sent',provider_message_id=$2,sent_at=now() WHERE id=$1",[saved.rows[0].id,sent.messageId]);
+   await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','contact_centre','sent',$2)",[recipient.email,String(sent.messageId).slice(0,1000)]);
+   await pool.query("INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,'contact_centre.email.sent','contact_centre_message',$2)",[req.identity!.id,saved.rows[0].id]);
+   res.status(201).json({sent:true,messageId:saved.rows[0].id,recipient:recipient.display_name})
+  }catch(error){
+   await pool.query("UPDATE contact_centre_messages SET status='failed',failure_reason=$2 WHERE id=$1",[saved.rows[0].id,error instanceof Error?error.message:'Email delivery failed']).catch(()=>{});
+   await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','contact_centre','failed',$2)",[recipient.email,error instanceof Error?error.message:'Email delivery failed']).catch(()=>{});
+   throw error
+  }
+ }catch(e){next(e)}
+});
+
 app.get('/api/admin/communications/status' ,requireSession,adminPermission('users:manage'),async(_req,res,next)=>{
- try{const gmail=await getGmailOAuthCredential();res.json({gmail:{configured:Boolean(gmail),provider:gmail?'Gmail OAuth':smtpConfigured?(mailersendSmtpConfigured?'MailerSend':'SMTP'):'Not configured',host:gmail?'gmail.com':mailHost||null,senderConfigured:Boolean(gmail?.email||mailFrom),sender:gmail?.email||null,oauthClientConfigured:gmailOAuthClientConfigured},email:{configured:Boolean(gmail)||smtpConfigured,provider:gmail?'Gmail OAuth':mailersendSmtpConfigured?'MailerSend':smtpConfigured?'SMTP':'Not configured',host:gmail?'gmail.com':mailHost||null,senderConfigured:Boolean(gmail?.email||mailFrom)},infobip:getInfobipStatus()})}catch(error){next(error)}
+ try{const gmail=await getGmailOAuthCredential();res.json({gmail:{configured:Boolean(gmail),provider:gmail?'Gmail OAuth':smtpConfigured?(mailersendSmtpConfigured?'MailerSend':'SMTP'):'Not configured',host:gmail?'gmail.com':mailHost||null,senderConfigured:Boolean(gmail?.email||mailFrom),sender:gmail?.email||null,oauthClientConfigured:gmailOAuthClientConfigured},email:{configured:Boolean(gmail)||smtpConfigured,provider:gmail?'Gmail OAuth':mailersendSmtpConfigured?'MailerSend':smtpConfigured?'SMTP':'Not configured',host:gmail?'gmail.com':mailHost||null,senderConfigured:Boolean(gmail?.email||mailFrom)},infobip:getInfobipStatus(),whatsapp:getMetaWhatsAppStatus()})}catch(error){next(error)}
 })
 app.post('/api/admin/communications/test',requireSession,adminPermission('users:manage'),async(req,res,next)=>{
  const p=z.object({channel:z.enum(['email','sms','whatsapp']),to:z.string().trim().min(5).max(254),text:z.string().trim().min(1).max(1000),templateName:z.string().trim().min(1).max(100).optional(),placeholders:z.array(z.string().max(500)).max(10).optional()}).safeParse(req.body)
@@ -249,7 +326,7 @@ app.post('/api/admin/communications/test',requireSession,adminPermission('users:
   }else if(p.data.channel==='sms'){
    result=await sendInfobipSms(p.data.to,p.data.text)
   }else{
-   result=await sendInfobipWhatsAppTemplate(p.data.to,p.data.placeholders||[p.data.text],p.data.templateName)
+   result=await sendGiitWhatsAppTemplate(p.data.to,p.data.placeholders||[p.data.text],p.data.templateName||process.env.META_WA_INVOICE_TEMPLATE||process.env.INFOBIP_WHATSAPP_TEST_TEMPLATE)
   }
   await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,$2,'admin_test','sent',$3)",[p.data.to,p.data.channel,JSON.stringify(result).slice(0,1000)])
   res.json({sent:true,channel:p.data.channel,result})
@@ -412,17 +489,53 @@ app.post('/api/admissions/applications',admissionsLimiter,async(req,res,next)=>{
   const programme=await pool.query(`SELECT code,name FROM academic_programmes WHERE (upper(code)=upper($1) OR lower(name)=lower($1)) AND active=true AND approval_status='approved' AND accreditation_status='accredited' AND accreditation_reference IS NOT NULL AND (accreditation_valid_from IS NULL OR accreditation_valid_from<=CURRENT_DATE) AND (accreditation_valid_until IS NULL OR accreditation_valid_until>=CURRENT_DATE)`,[p.programmeCode])
   const approvedProgramme=programme.rows[0]||null
   const applicationNumber='GIIT-APP-'+new Date().getFullYear()+'-'+randomBytes(4).toString('hex').toUpperCase()
-  const q=await pool.query(`INSERT INTO admissions_applications(application_number,full_name,email,phone,programme_code,intended_programme,entry_qualification,academic_year,applicant_statement)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING application_number,status,submitted_at,intended_programme`,
-   [applicationNumber,p.fullName,p.email,p.phone,approvedProgramme?.code||null,p.programmeCode,p.entryQualification,p.academicYear,p.statement||''])
+  const q=await pool.query(`INSERT INTO admissions_applications(application_number,full_name,email,phone,programme_code,intended_programme,entry_qualification,academic_year,applicant_statement) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,application_number,status,submitted_at,intended_programme`,[applicationNumber,p.fullName,p.email,p.phone,approvedProgramme?.code||null,p.programmeCode,p.entryQualification,p.academicYear,p.statement||''])
   await pool.query("INSERT INTO audit_log(action,target_type,target_id) VALUES('admissions.application.submitted','admissions_application',$1)",[q.rows[0].application_number])
+  const verificationCode=String(randomInt(100000,1000000))
+  await pool.query("INSERT INTO admissions_email_verification_codes(application_id,code_hash,expires_at) VALUES($1,$2,now()+interval '10 minutes')",[q.rows[0].id,digest(verificationCode)])
+  let applicantEmailStatus='pending'
+  if(await giitEmailReady()){try{const body='Dear '+p.fullName+', your GIIT application '+q.rows[0].application_number+' has been received. Enter this six-digit code on the GIIT application page to verify your email: '+verificationCode+'. It expires in 10 minutes. Do not share it. Verification is not an admission offer.';const info=await sendGiitEmail(p.email,'Verify your GIIT application email',body,'<p>'+body.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</p>');applicantEmailStatus='sent';await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','admissions_email_verification','sent',$2)",[p.email,String(info.messageId||'Gmail accepted')])}catch(error){applicantEmailStatus='failed';await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','admissions_email_verification','failed',$2)",[p.email,error instanceof Error?error.message:'Email delivery failed'])}}else{await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','admissions_email_verification','pending','Gmail not configured')",[p.email])}
   const adminRecipient=process.env.GIIT_ADMISSIONS_NOTIFY_EMAIL
-  const deliveries=[{to:p.email,template:'admissions_application_confirmation',subject:'GIIT application received',body:`Your GIIT application has been received. Reference: ${q.rows[0].application_number}. Keep this reference for enquiries. This is not an admission offer or student registration number.`},{to:adminRecipient,template:'admissions_new_application_alert',subject:'New GIIT admissions application',body:`A new application was submitted. Reference: ${q.rows[0].application_number}. Applicant: ${p.fullName}. Programme interest: ${p.programmeCode}. Sign in to the GIIT staff portal to review it.`}].filter((item):item is {to:string;template:string;subject:string;body:string}=>Boolean(item.to))
-  for(const delivery of deliveries){if(await giitEmailReady()){try{const info=await sendGiitEmail(delivery.to,delivery.subject,delivery.body,`<p>${delivery.body.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</p>`);await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email',$2,'sent',$3)",[delivery.to,delivery.template,String(info.messageId||'SMTP accepted')])}catch(error){await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email',$2,'failed',$3)",[delivery.to,delivery.template,error instanceof Error?error.message:'SMTP delivery failed'])}}else{await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email',$2,'pending','SMTP not configured')",[delivery.to,delivery.template])}}
-  res.status(201).json({application:q.rows[0],message:'Application submitted. Keep your application reference for admissions enquiries.'})
+  if(adminRecipient&&await giitEmailReady()){const body='New GIIT application '+q.rows[0].application_number+' from '+p.fullName+' ('+p.email+'), programme: '+p.programmeCode+'. Review it in the staff portal.';try{const info=await sendGiitEmail(adminRecipient,'New GIIT admissions application',body,'<p>'+body+'</p>');await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','admissions_new_application_alert','sent',$2)",[adminRecipient,String(info.messageId||'Gmail accepted')])}catch(error){await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','admissions_new_application_alert','failed',$2)",[adminRecipient,error instanceof Error?error.message:'Email delivery failed'])}}
+  res.status(201).json({application:q.rows[0],emailVerificationRequired:true,emailStatus:applicantEmailStatus,message:'Application received. Check your email for the six-digit verification code.'})
  }catch(e){next(e)}
 })
 
+// Applicant email verification. Codes expire after ten minutes and are single-use.
+const applicantVerificationLimiter=rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:'draft-8',legacyHeaders:false})
+app.post('/api/admissions/applications/:applicationNumber/verify-email',applicantVerificationLimiter,async(req,res,next)=>{
+ const p=z.object({email:z.string().trim().email().max(254),code:z.string().regex(/^\d{6}$/)}).safeParse(req.body)
+ if(!p.success){res.status(400).json({error:'Enter the registered email and six-digit verification code.'});return}
+ const client=await pool.connect()
+ try{
+  await client.query('BEGIN')
+  const a=await client.query("SELECT id,application_number,full_name,email,phone,intended_programme,entry_qualification,academic_year,status,email_verified_at,institutional_username FROM admissions_applications WHERE application_number=$1 AND lower(email)=lower($2) FOR UPDATE",[req.params.applicationNumber,p.data.email])
+  if(!a.rowCount){await client.query('ROLLBACK');res.status(404).json({error:'Application reference and registered email did not match.'});return}
+  const appRow=a.rows[0]
+  if(appRow.email_verified_at&&appRow.institutional_username){await client.query('COMMIT');res.json({verified:true,institutionalUsername:appRow.institutional_username});return}
+  const c=await client.query("SELECT id,code_hash,expires_at,attempts FROM admissions_email_verification_codes WHERE application_id=$1 AND used_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE",[appRow.id])
+  if(!c.rowCount||new Date(c.rows[0].expires_at).getTime()<Date.now()||c.rows[0].attempts>=5){await client.query('ROLLBACK');res.status(400).json({error:'Code expired or unavailable. Request a new code.'});return}
+  if(digest(p.data.code)!==String(c.rows[0].code_hash).trim()){await client.query('UPDATE admissions_email_verification_codes SET attempts=attempts+1 WHERE id=$1',[c.rows[0].id]);await client.query('COMMIT');res.status(400).json({error:'Incorrect verification code.'});return}
+  const year=String(new Date().getFullYear())
+  const n=await client.query("INSERT INTO giit_student_registration_counters(admission_year,next_number) VALUES($1,2) ON CONFLICT(admission_year) DO UPDATE SET next_number=giit_student_registration_counters.next_number+1,updated_at=now() RETURNING next_number-1 AS n",[year])
+  const username='GIIT/'+year+'/'+String(n.rows[0].n).padStart(6,'0')
+  await client.query('UPDATE admissions_applications SET email_verified_at=now(),institutional_username=$1,updated_at=now() WHERE id=$2',[username,appRow.id])
+  await client.query('UPDATE admissions_email_verification_codes SET used_at=now() WHERE id=$1',[c.rows[0].id])
+  await client.query("INSERT INTO audit_log(action,target_type,target_id) VALUES('admissions.applicant.email_verified','admissions_application',$1)",[appRow.application_number])
+  await client.query('COMMIT')
+  const details='Your GIIT institutional username is '+username+'\\nApplication reference: '+appRow.application_number+'\\nFull name: '+appRow.full_name+'\\nEmail: '+appRow.email+'\\nPhone: '+appRow.phone+'\\nProgramme: '+appRow.intended_programme+'\\nEntry qualification: '+appRow.entry_qualification+'\\nAcademic year: '+appRow.academic_year+'\\nApplication status: '+appRow.status+'\\n\\nEmail verification is not admission. Your student account and full portal privileges are enabled only after Admissions approval and secure account activation.'
+  let emailStatus='failed'
+  try{const info=await sendGiitEmail(appRow.email,'Your GIIT institutional username - '+username,details,'<p>'+details.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\\n/g,'<br>')+'</p>');emailStatus='sent';await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','admissions_username_issued','sent',$2)",[appRow.email,String(info.messageId||'Gmail accepted')])}catch(error){await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','admissions_username_issued','failed',$2)",[appRow.email,error instanceof Error?error.message:'Email delivery failed'])}
+  res.json({verified:true,institutionalUsername:username,emailStatus,application:{application_number:appRow.application_number,full_name:appRow.full_name,email:appRow.email,phone:appRow.phone,programme:appRow.intended_programme,academic_year:appRow.academic_year,status:appRow.status}})
+ }catch(e){await client.query('ROLLBACK');next(e)}finally{client.release()}
+})
+app.post('/api/admissions/applications/:applicationNumber/resend-verification',applicantVerificationLimiter,async(req,res,next)=>{
+ const p=z.object({email:z.string().trim().email().max(254)}).safeParse(req.body);if(!p.success){res.status(400).json({error:'Enter the registered email.'});return}
+ try{const a=await pool.query("SELECT id,full_name,email,email_verified_at FROM admissions_applications WHERE application_number=$1 AND lower(email)=lower($2)",[req.params.applicationNumber,p.data.email]);if(!a.rowCount){res.status(404).json({error:'Application reference and email did not match.'});return}if(a.rows[0].email_verified_at){res.json({verified:true});return}
+ const code=String(randomInt(100000,1000000));await pool.query('UPDATE admissions_email_verification_codes SET used_at=now() WHERE application_id=$1 AND used_at IS NULL',[a.rows[0].id]);await pool.query("INSERT INTO admissions_email_verification_codes(application_id,code_hash,expires_at) VALUES($1,$2,now()+interval '10 minutes')",[a.rows[0].id,digest(code)])
+ const body='Your GIIT email verification code is '+code+'. It expires in ten minutes. Do not share it.';const info=await sendGiitEmail(a.rows[0].email,'Your GIIT email verification code',body,'<p>'+body+'</p>');await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','admissions_email_verification_resend','sent',$2)",[a.rows[0].email,String(info.messageId||'Gmail accepted')]);res.json({sent:true})
+ }catch(e){next(e)}
+})
 // Durable applicant document storage and controlled Admissions review.
 const admissionsDocumentTypes=['national_id','academic_certificate','academic_transcript','passport_photo','other'] as const
 function validAdmissionsDocument(file:Express.Multer.File){const b=file.buffer;if(file.mimetype==='application/pdf')return b.subarray(0,5).toString('ascii')==='%PDF-';if(file.mimetype==='image/jpeg')return b.length>3&&b[0]===255&&b[1]===216&&b[2]===255;if(file.mimetype==='image/png')return b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));return false}
@@ -507,14 +620,14 @@ app.get('/api/staff/admissions/applications',requireSession,adminPermission('adm
    const pgr=programme.rows[0]||null;
    // Create the student identity even if programme approval is still pending. No course enrolment or programme entitlement is granted until Registry approval.
    const temporaryHash=await argon2.hash(randomBytes(48).toString('base64url'),{type:argon2.argon2id,memoryCost:19456,timeCost:2,parallelism:1});
-   const registration=await client.query("SELECT 'GIIT/'||to_char(current_date,'YYYY')||'/'||lpad(nextval('giit_student_registration_seq')::text,6,'0') AS student_number");
-   const studentNumber=registration.rows[0].student_number;
+   let studentNumber=String(a.institutional_username||'');
+   if(!studentNumber){const year=String(new Date().getFullYear());const n=await client.query("INSERT INTO giit_student_registration_counters(admission_year,next_number) VALUES($1,2) ON CONFLICT(admission_year) DO UPDATE SET next_number=giit_student_registration_counters.next_number+1,updated_at=now() RETURNING next_number-1 AS n",[year]);studentNumber='GIIT/'+year+'/'+String(n.rows[0].n).padStart(6,'0');}
    const created=await client.query("INSERT INTO users(username,email,display_name,password_hash,account_type,institution_id,department,status,verification_status) VALUES($1,$2,$3,$4,'student',$5,$6,'disabled','pending') RETURNING id,username,email",[studentNumber,a.email,a.full_name,temporaryHash,studentNumber,pgr?.department||'Pending programme allocation']);
    const studentRole=await client.query("SELECT id FROM roles WHERE code='student'");
    if(!studentRole.rowCount)throw new Error('The student role is not configured.');
    await client.query('INSERT INTO user_roles(user_id,role_id) VALUES($1,$2)',[created.rows[0].id,studentRole.rows[0].id]);
    await client.query('INSERT INTO student_profiles(user_id,student_number,programme_code,programme_name,year_of_study,study_mode,admissions_application_id,admission_academic_year) VALUES($1,$2,$3,$4,1,$5,$6,$7)',[created.rows[0].id,studentNumber,pgr?.code||null,pgr?.name||a.intended_programme||'Pending Registry allocation','Day',req.params.id,a.academic_year]);
-   const updated=await client.query("UPDATE admissions_applications SET status='converted',decision_notes=$1,reviewer_user_id=$2,student_user_id=$3,updated_at=now() WHERE id=$4 RETURNING id,application_number,status",[p.data.decisionNotes||'Admission approved and student identity created by authorised administrator.',req.identity!.id,created.rows[0].id,req.params.id]);
+   const updated=await client.query("UPDATE admissions_applications SET status='converted',institutional_username=$5,decision_notes=$1,reviewer_user_id=$2,student_user_id=$3,updated_at=now() WHERE id=$4 RETURNING id,application_number,status",[p.data.decisionNotes||'Admission approved and student identity created by authorised administrator.',req.identity!.id,created.rows[0].id,req.params.id,studentNumber]);
    await client.query("INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,'admissions.application.approved_and_student_identity_created','admissions_application',$2)",[req.identity!.id,req.params.id]);
    await client.query('COMMIT');
    // The database transaction is the authoritative approval. Notification delivery must never
@@ -964,6 +1077,7 @@ app.get('/api/staff/finance/installments',requireSession,adminPermission('financ
 app.post('/api/staff/finance/installments',requireSession,adminPermission('finance:manage'),async(req,res,next)=>{const p=z.object({studentNumber:z.string().min(4).max(80),invoiceNumber:z.string().min(3).max(80),planReference:z.string().min(4).max(80),schedule:z.array(z.object({amountUgx:z.number().int().positive(),dueDate:z.string().date()})).min(2).max(24)}).safeParse(req.body);if(!p.success){res.status(400).json({error:'Provide student, invoice and 2â€“24 instalments.'});return}const c=await pool.connect();try{await c.query('BEGIN');const q=await c.query("SELECT i.id,i.student_user_id,i.amount_ugx,COALESCE((SELECT SUM(amount_ugx) FROM student_payments WHERE invoice_id=i.id AND verification_status='verified'),0)::bigint AS paid,COALESCE((SELECT SUM(amount_ugx) FROM finance_scholarship_awards WHERE invoice_id=i.id AND status='applied'),0)::bigint AS awards FROM student_invoices i JOIN student_profiles sp ON sp.user_id=i.student_user_id WHERE sp.student_number=$1 AND i.invoice_number=$2 AND i.status='issued' FOR UPDATE OF i",[p.data.studentNumber,p.data.invoiceNumber]);if(!q.rowCount){await c.query('ROLLBACK');res.status(404).json({error:'Issued invoice not found.'});return}const remaining=Number(q.rows[0].amount_ugx)-Number(q.rows[0].paid)-Number(q.rows[0].awards);if(p.data.schedule.reduce((n,x)=>n+x.amountUgx,0)!==remaining){await c.query('ROLLBACK');res.status(409).json({error:'Instalment amounts must exactly equal remaining balance UGX '+remaining.toLocaleString('en-UG')});return}const plan=await c.query("INSERT INTO finance_installment_plans(student_user_id,invoice_id,plan_reference,created_by) VALUES($1,$2,$3,$4) RETURNING id,plan_reference,status",[q.rows[0].student_user_id,q.rows[0].id,p.data.planReference,req.identity!.id]);for(let i=0;i<p.data.schedule.length;i++){const x=p.data.schedule[i]!;await c.query("INSERT INTO finance_installments(plan_id,sequence_no,amount_ugx,due_date) VALUES($1,$2,$3,$4)",[plan.rows[0].id,i+1,x.amountUgx,x.dueDate])}await c.query("INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,'finance.installment_plan.created','finance_installment_plan',$2)",[req.identity!.id,plan.rows[0].id]);await c.query('COMMIT');res.status(201).json({plan:plan.rows[0]})}catch(e){await c.query('ROLLBACK');next(e)}finally{c.release()}})
 app.get('/api/staff/finance/clearance',requireSession,adminPermission('finance:manage'),async(_req,res,next)=>{try{const q=await pool.query("SELECT sp.student_number,u.display_name,COALESCE(SUM(GREATEST(i.amount_ugx-COALESCE((SELECT SUM(amount_ugx) FROM student_payments WHERE invoice_id=i.id AND verification_status='verified'),0)-COALESCE((SELECT SUM(amount_ugx) FROM finance_scholarship_awards WHERE invoice_id=i.id AND status='applied'),0),0)) FILTER(WHERE i.status NOT IN ('draft','cancelled')),0)::bigint AS outstanding_ugx FROM student_profiles sp JOIN users u ON u.id=sp.user_id LEFT JOIN student_invoices i ON i.student_user_id=sp.user_id GROUP BY sp.student_number,u.display_name ORDER BY u.display_name LIMIT 500");res.json({students:q.rows.map(x=>({...x,clearanceStatus:Number(x.outstanding_ugx)===0?'cleared':'blocked'}))})}catch(e){next(e)}})
 
+app.get('/api/staff/finance/communications/status',requireSession,adminPermission('finance:manage'),(_req,res)=>{res.json({whatsapp:getMetaWhatsAppStatus(),fallback:getInfobipStatus()})})
 app.get('/api/staff/finance/submissions',requireSession,adminPermission('finance:manage'),async(_req,res,next)=>{
  try{const q=await pool.query(`SELECT s.id,s.amount_ugx,s.payment_method,s.payer_reference,s.payment_date,s.verification_status,s.student_note,s.finance_note,s.created_at,
   i.invoice_number,i.description,i.amount_ugx AS invoice_amount,u.display_name,sp.student_number,u.email,s.evidence_original_filename

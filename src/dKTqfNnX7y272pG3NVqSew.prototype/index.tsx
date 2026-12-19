@@ -48,16 +48,30 @@ export default function Prototype(props: Partial<typeof args> & { start?: string
   return {screen:r.screen,query:typeof r.query==='string'?r.query:'',code:typeof r.code==='string'?r.code:'BSCS',section:typeof r.section==='string'?r.section:'about',context:typeof r.context==='string'?r.context:'',scrollY:typeof r.scrollY==='number'?r.scrollY:0}
  }
  useEffect(()=>{
-  const existing=readRoute(window.history.state)
+  const params=new URLSearchParams(window.location.search)
+  const routeFromUrl:GiitRouteHistory | null = params.get('giit') ? {
+   screen:params.get('giit')!,
+   query:params.get('giitQuery')??'',
+   code:params.get('giitCode')??'BSCS',
+   section:params.get('giitSection')??'about',
+   context:params.get('giitContext')??'',
+   scrollY:0
+  } : null
+  const existing=readRoute(window.history.state) ?? routeFromUrl
   if(existing){
    setScreen(existing.screen);setQuery(existing.query);setCode(existing.code);setSection(existing.section);setContext(existing.context)
+   window.history.replaceState({...window.history.state,giitRoute:existing},'',window.location.href)
   }else{
-   const params=new URLSearchParams(window.location.search)
    const initialScreen=params.get('campus')==='kampala'?'campus-attendance':params.get('news')?'jysL9vVfCsxnAkKfVqSg1b':(start??'nkeNnTr4Shk7qioAkXEopW')
-   window.history.replaceState({...window.history.state,giitRoute:{screen:initialScreen,query:'',code:'BSCS',section:params.get('news')?'news':'about',context:params.get('news')??'',scrollY:window.scrollY}},'',window.location.href)
+   const initialRoute={screen:initialScreen,query:'',code:'BSCS',section:params.get('news')?'news':'about',context:params.get('news')??'',scrollY:window.scrollY}
+   window.history.replaceState({...window.history.state,giitRoute:initialRoute},'',window.location.href)
   }
   const onPopState=(event:PopStateEvent)=>{
-   const route=readRoute(event.state)
+   const urlParams=new URLSearchParams(window.location.search)
+   const route=readRoute(event.state) ?? (urlParams.get('giit') ? {
+    screen:urlParams.get('giit')!,query:urlParams.get('giitQuery')??'',code:urlParams.get('giitCode')??'BSCS',
+    section:urlParams.get('giitSection')??'about',context:urlParams.get('giitContext')??'',scrollY:0
+   } : null)
    if(!route) return
    setScreen(route.screen);setQuery(route.query);setCode(route.code);setSection(route.section);setContext(route.context)
    setRegistered(false);setSelected(undefined)
@@ -79,8 +93,16 @@ export default function Prototype(props: Partial<typeof args> & { start?: string
     nextSection=known.includes(requested||'')?requested!:aliases[requested||'']||informationRoutes[to]!
    }
    const nextScreen=routeMap[to]??'jysL9vVfCsxnAkKfVqSg1b'
-   window.history.replaceState({...window.history.state,giitRoute:{screen,query,code,section,context,scrollY:window.scrollY}},'',window.location.href)
-   window.history.pushState({giitRoute:{screen:nextScreen,query:nextQuery,code:nextCode,section:nextSection,context:nextContext,scrollY:0}},'',window.location.href)
+   const currentRoute={screen,query,code,section,context,scrollY:window.scrollY}
+   window.history.replaceState({...window.history.state,giitRoute:currentRoute},'',window.location.href)
+   const nextRoute={screen:nextScreen,query:nextQuery,code:nextCode,section:nextSection,context:nextContext,scrollY:0}
+   const nextUrl=new URL(window.location.href)
+   nextUrl.searchParams.set('giit',nextScreen)
+   nextUrl.searchParams.set('giitQuery',nextQuery)
+   nextUrl.searchParams.set('giitCode',nextCode)
+   nextUrl.searchParams.set('giitSection',nextSection)
+   nextUrl.searchParams.set('giitContext',nextContext)
+   window.history.pushState({giitRoute:nextRoute},'',nextUrl.toString())
    if(to==='portal'){setRegistered(false);setSelected(undefined)}
    setCode(nextCode);setQuery(nextQuery);setContext(nextContext);setSection(nextSection);setScreen(nextScreen)
    window.scrollTo({top:0,behavior:'auto'})
