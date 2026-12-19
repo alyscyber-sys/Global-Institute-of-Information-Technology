@@ -57,7 +57,7 @@ async function sendGiitEmail(to:string,subject:string,textBody:string,htmlBody:s
   const mime=[`From: GIIT Notifications <${gmail.email}>`,`To: ${safeTo}`,`Subject: =?UTF-8?B?${safeSubject}?=`,`MIME-Version: 1.0`,`Content-Type: multipart/alternative; boundary=\"${boundary}\"`,'',`--${boundary}`,'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',Buffer.from(textBody,'utf8').toString('base64'),`--${boundary}`,'Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64','',Buffer.from(brandedHtml,'utf8').toString('base64'),`--${boundary}--`,''].join('\r\n')
   const raw=Buffer.from(mime,'utf8').toString('base64').replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
   const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:`Bearer ${tokenData.access_token}`,'Content-Type':'application/json'},body:JSON.stringify({raw})})
-  const result=await response.json() as {id?:string;error?:{message?:string}};if(!response.ok)throw new Error('Gmail API send failed: '+(result.error?.message||'Request rejected'))
+  const result=await response.json() as {id?:string;threadId?:string;error?:{message?:string}};if(!response.ok)throw new Error('Gmail API send failed: '+(result.error?.message||'Request rejected'))
   return {messageId:result.id||'Gmail API accepted',threadId:result.threadId||null}
  }
  if(!mailer)throw new Error('GIIT email delivery is not configured. Connect Gmail OAuth or configure SMTP.')
@@ -280,8 +280,8 @@ app.get('/api/admin/communications/gmail/oauth/start',requireSession,adminPermis
    const state=randomBytes(32).toString('hex'),stateHash=digest(state)
    await pool.query('DELETE FROM gmail_oauth_states WHERE expires_at<=now()')
    await pool.query("INSERT INTO gmail_oauth_states(state_hash,admin_user_id,expires_at) VALUES($1,$2,now()+($3 * interval '1 second'))",[stateHash,req.identity!.id,600])
-   const params=new URLSearchParams({client_id:process.env.GMAIL_OAUTH_CLIENT_ID!,redirect_uri:gmailOAuthRedirectUri,response_type:'code',scope:'https://www.googleapis.com/auth/gmail.send',access_type:'offline',prompt:'consent',state})
-   res.json({authorizationUrl:'https://accounts.google.com/o/oauth2/v2/auth?'+params.toString(),redirectUri:gmailOAuthRedirectUri,scope:'https://www.googleapis.com/auth/gmail.send'})
+   const params=new URLSearchParams({client_id:process.env.GMAIL_OAUTH_CLIENT_ID!,redirect_uri:gmailOAuthRedirectUri,response_type:'code',scope:'https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly',access_type:'offline',prompt:'consent',state})
+   res.json({authorizationUrl:'https://accounts.google.com/o/oauth2/v2/auth?'+params.toString(),redirectUri:gmailOAuthRedirectUri,scope:'https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly'})
   }catch(error){next(error)}
 })
 app.get('/api/admin/communications/gmail/oauth/callback',async(req,res)=>{
@@ -364,7 +364,7 @@ app.post('/api/staff/contact-centre/messages',requireSession,async(req,res,next)
    const safeBody=p.data.body.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r?\n/g,'<br>');
    const html='<div><p>'+safeBody+'</p><hr><p>Global Institute of Information Technology (GIIT)<br>Sent by '+req.identity!.display_name+' · '+department+'</p></div>';
    const sent=await sendGiitEmail(recipient.email,p.data.subject,p.data.body,html);
-   await pool.query("UPDATE contact_centre_messages SET status='sent',provider_message_id=$2,sent_at=now() WHERE id=$1",[saved.rows[0].id,sent.messageId]);
+   await pool.query("UPDATE contact_centre_messages SET status='sent',provider_message_id=$2,gmail_thread_id=$3,sent_at=now() WHERE id=$1",[saved.rows[0].id,sent.messageId,(sent as {threadId?:string|null}).threadId||null]);
    await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','contact_centre','sent',$2)",[recipient.email,String(sent.messageId).slice(0,1000)]);
    await pool.query("INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,'contact_centre.email.sent','contact_centre_message',$2)",[req.identity!.id,saved.rows[0].id]);
    res.status(201).json({sent:true,messageId:saved.rows[0].id,recipient:recipient.display_name})
@@ -376,6 +376,58 @@ app.post('/api/staff/contact-centre/messages',requireSession,async(req,res,next)
  }catch(e){next(e)}
 });
 
+async function getGmailAccessToken(){
+ const gmail=await getGmailOAuthCredential();if(!gmail)throw new Error('GIIT Gmail is not connected.')
+ const response=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:process.env.GMAIL_OAUTH_CLIENT_ID!,client_secret:process.env.GMAIL_OAUTH_CLIENT_SECRET!,refresh_token:gmail.refreshToken,grant_type:'refresh_token'})})
+ const data=await response.json() as {access_token?:string;error?:string}
+ if(!response.ok||!data.access_token)throw new Error('Gmail authorization needs to be renewed: '+(data.error||'token refresh failed'))
+ return {accessToken:data.access_token,email:gmail.email}
+}
+function gmailPartText(payload:any):string{
+ if(payload?.body?.data){const data=String(payload.body.data).replace(/-/g,'+').replace(/_/g,'/');return Buffer.from(data,'base64').toString('utf8')}
+ for(const part of payload?.parts||[]){const found=gmailPartText(part);if(found&&(!part.mimeType||part.mimeType==='text/plain'))return found}
+ for(const part of payload?.parts||[]){const found=gmailPartText(part);if(found)return found}
+ return ''
+}
+function decodeHeader(value:string){try{return Buffer.from(value.replace(/\?=\s*=\?UTF-8\?B\?/gi,''),'base64').toString('utf8')}catch{return value}}
+app.get('/api/staff/contact-centre/replies',requireSession,async(req,res,next)=>{
+ const scope=contactCentreScope(req.identity!);if(!scope.allowed){res.status(403).json({error:'Contact Centre access denied.'});return}
+ try{
+  const depts=[...(scope.admissions?['admissions']:[]),...(scope.finance?['finance']:[]),...(scope.academics?['academic']:[])]
+  const q=await pool.query(`SELECT r.id,r.sender_email,r.sender_name,r.subject,r.body,r.received_at,m.id AS message_id,m.recipient_name,m.recipient_reference,m.department,m.subject AS original_subject,u.display_name AS staff_name
+   FROM contact_centre_replies r LEFT JOIN contact_centre_messages m ON m.id=r.contact_message_id LEFT JOIN users u ON u.id=m.sender_user_id
+   WHERE ($2 OR m.sender_user_id=$1 OR m.department=ANY($3::text[]))
+   ORDER BY r.received_at DESC LIMIT 100`,[req.identity!.id,scope.admin,depts])
+  res.json({replies:q.rows})
+ }catch(e){next(e)}
+})
+app.post('/api/staff/contact-centre/replies/sync',requireSession,async(req,res,next)=>{
+ const scope=contactCentreScope(req.identity!);if(!scope.allowed){res.status(403).json({error:'Contact Centre access denied.'});return}
+ try{
+  const {accessToken,email}=await getGmailAccessToken()
+  const listResponse=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?'+new URLSearchParams({q:'to:'+email+' newer_than:90d -from:'+email,maxResults:'100'}),{headers:{Authorization:'Bearer '+accessToken}})
+  const list=await listResponse.json() as {messages?:Array<{id:string;threadId:string}>;error?:{message?:string}}
+  if(!listResponse.ok)throw new Error('Gmail inbox could not be read. Reconnect GIIT Gmail with inbox-reading permission. '+(list.error?.message||''))
+  let imported=0
+  for(const item of list.messages||[]){
+   const detailResponse=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/'+item.id+'?format=full',{headers:{Authorization:'Bearer '+accessToken}})
+   if(!detailResponse.ok)continue
+   const detail=await detailResponse.json() as any
+   const headers=(detail.payload?.headers||[]) as Array<{name:string;value:string}>
+   const getHeader=(name:string)=>headers.find(h=>h.name.toLowerCase()===name.toLowerCase())?.value||''
+   const from=getHeader('From'),subject=getHeader('Subject')||'(No subject)',date=getHeader('Date')
+   const match=await pool.query(`SELECT id FROM contact_centre_messages WHERE gmail_thread_id=$1 OR (lower(recipient_email)=lower($2) AND lower(trim(subject))=lower(trim($3))) ORDER BY created_at DESC LIMIT 1`,[item.threadId,(from.match(/<([^>]+)>/)?.[1]||from).trim(),subject.replace(/^(re|fw):\\s*/i,'')])
+   if(!match.rowCount)continue
+   const senderEmail=(from.match(/<([^>]+)>/)?.[1]||from).trim()
+   const senderName=from.replace(/<[^>]+>/,'').replace(/["']/g,'').trim()||senderEmail
+   const body=gmailPartText(detail.payload).slice(0,30000)
+   const saved=await pool.query(`INSERT INTO contact_centre_replies(contact_message_id,gmail_message_id,gmail_thread_id,sender_email,sender_name,subject,body,received_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7,COALESCE($8::timestamptz,now())) ON CONFLICT(gmail_message_id) DO NOTHING RETURNING id`,[match.rows[0].id,item.id,item.threadId,senderEmail,senderName,subject,body,date?new Date(date).toISOString():null])
+   if(saved.rowCount)imported++
+  }
+  res.json({synced:true,imported,message:'Gmail replies synchronised.'})
+ }catch(e){next(e)}
+})
 app.get('/api/admin/communications/status' ,requireSession,adminPermission('users:manage'),async(_req,res,next)=>{
  try{const gmail=await getGmailOAuthCredential();res.json({gmail:{configured:Boolean(gmail),provider:gmail?'Gmail OAuth':smtpConfigured?(mailersendSmtpConfigured?'MailerSend':'SMTP'):'Not configured',host:gmail?'gmail.com':mailHost||null,senderConfigured:Boolean(gmail?.email||mailFrom),sender:gmail?.email||null,oauthClientConfigured:gmailOAuthClientConfigured},email:{configured:Boolean(gmail)||smtpConfigured,provider:gmail?'Gmail OAuth':mailersendSmtpConfigured?'MailerSend':smtpConfigured?'SMTP':'Not configured',host:gmail?'gmail.com':mailHost||null,senderConfigured:Boolean(gmail?.email||mailFrom)},infobip:getInfobipStatus(),whatsapp:getMetaWhatsAppStatus()})}catch(error){next(error)}
 })

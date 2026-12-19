@@ -1,4 +1,4 @@
-interface Env {
+﻿interface Env {
   ASSETS: Fetcher
 }
 
@@ -25,10 +25,13 @@ export default {
       return fetch(proxyRequest)
     }
 
-    // Serve the release-specific HTML entrypoint so Cloudflare cannot reuse a stale cached index.html.
+    // Serve the current build entrypoint and prevent a stale HTML shell from referencing old assets.
     if (incoming.pathname === '/' || incoming.pathname === '/index.html') {
-      const releaseIndex = new URL('/giit-lecturer-live-c9f47a8.html', incoming.origin)
-      return env.ASSETS.fetch(new Request(releaseIndex, request))
+      const indexUrl = new URL('/giit-lecturer-live-c9f47a8.html', incoming.origin)
+      const response = await env.ASSETS.fetch(new Request(indexUrl, request))
+      const headers = new Headers(response.headers)
+      headers.set('Cache-Control', 'no-store, no-cache, must-revalidate')
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
     }
 
     return env.ASSETS.fetch(request)
