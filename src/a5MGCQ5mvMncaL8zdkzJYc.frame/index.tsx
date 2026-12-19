@@ -42,7 +42,7 @@ export default function Admissions({programme,onNavigate}:Props){
    <label className="text-sm font-medium sm:col-span-2">Additional information (optional)<textarea rows={4} maxLength={2000} className="field mt-2" value={form.statement} onChange={e=>setForm(v=>({...v,statement:e.target.value}))} placeholder="Briefly share relevant background or questions."/></label>
    {error&&<p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger sm:col-span-2">{error}</p>}
    <p className="text-xs leading-relaxed text-muted sm:col-span-2">By submitting, you confirm that the details are accurate and may be processed by GIIT for admissions review. Do not submit passwords or payment information in this form.</p>
-   <button disabled={busy||catalogueLoading||form.programmeCode.trim().length<2} className="btn-primary inline-flex items-center justify-center gap-2 sm:col-span-2"><Send size={16}/>{busy?'Submitting…':'Submit application'}</button>
+   <button type="submit" disabled={busy||catalogueLoading} aria-busy={busy} className="btn-primary inline-flex min-h-12 items-center justify-center gap-2 sm:col-span-2 disabled:cursor-not-allowed disabled:opacity-60"><Send size={16}/>{busy?'Submitting application…':catalogueLoading?'Loading application options…':'Submit application'}</button><p className="text-xs text-muted sm:col-span-2">Select a programme and complete all required fields. If anything is missing, the form will take you to the field that needs attention.</p>
   </form>}</section></div></main><SiteFooter onNavigate={onNavigate}/></div>
 }
 export const args={programme:'BSCS'}
