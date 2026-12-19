@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ShieldCheck, LockKeyhole, RefreshCw, LogOut } from 'lucide-react'
 import { Crest } from '../shared/components/Crest'
 import { Navigate } from '../shared/navigation'
@@ -35,6 +35,8 @@ export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
   const [lecturerRequestMessage,setLecturerRequestMessage]=useState('')
   const [lecturerRequestError,setLecturerRequestError]=useState('')
   const [lecturerRequestBusy,setLecturerRequestBusy]=useState(false)
+  const onAuthenticatedRef = useRef(onAuthenticated)
+  useEffect(() => { onAuthenticatedRef.current = onAuthenticated }, [onAuthenticated])
 
   const checkSession = useCallback(async () => {
     setView('checking')
@@ -42,7 +44,7 @@ export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
     try {
       const current = await giitAuth.getSession()
       setSession(current)
-      if (current.authenticated) onAuthenticated?.(current)
+      if (current.authenticated) onAuthenticatedRef.current?.(current)
       if (current.authenticated) {
         setView('authenticated')
         setMessage('Your institutional identity has been verified.')
@@ -55,7 +57,7 @@ export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
       setView('error')
       setMessage(error instanceof AuthServiceError ? error.message : 'Unable to check your GIIT session.')
     }
-  }, [onAuthenticated])
+  }, [])
 
   useEffect(() => { void checkSession() }, [checkSession])
 
@@ -167,7 +169,7 @@ export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
             <button onClick={() => void checkSession()} className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-brand"><RefreshCw size={16}/> Try again</button>
           </div>}
 
-          {view === 'signed-out' && !activationMode && <form onSubmit={signIn} className="mt-7 space-y-4">
+          {(view === 'signed-out' || view === 'error') && !activationMode && <form onSubmit={signIn} className="mt-7 space-y-4">
             <div>
               <label htmlFor="giit-username" className="mb-2 block text-sm font-medium">Username, email or student registration number</label>
               <input id="giit-username" name="username" autoComplete="username" required value={username} onChange={e => setUsername(e.target.value)} className="w-full rounded-lg border border-line bg-surface px-4 py-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" placeholder="Enter username, email or GIIT/2026/000001"/>
