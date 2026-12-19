@@ -216,6 +216,24 @@ app.get('/api/admin/users',requireSession,async(req,res,next)=>{try{
   if(!req.identity?.permissions.includes(permission)){res.status(403).json({error:'Insufficient permission'});return}
   next()
  }}
+// GIIT Portal AI is controlled centrally by the Super Administrator. The model never receives database credentials.
+const requireSuperAdministrator=(req:Request,res:Response,next:NextFunction)=>{
+ if(!req.identity?.roles.includes('super_administrator')){res.status(403).json({error:'Only an authorised GIIT Super Administrator can change AI service settings.'});return}
+ next()
+}
+app.get('/api/admin/ai-assistant/settings',requireSession,requireSuperAdministrator,async(_req,res,next)=>{
+ try{const q=await pool.query('SELECT enabled,updated_at FROM giit_ai_assistant_settings WHERE id=1');res.setHeader('Cache-Control','no-store');res.json({enabled:Boolean(q.rows[0]?.enabled),updatedAt:q.rows[0]?.updated_at||null})}catch(e){next(e)}
+})
+app.patch('/api/admin/ai-assistant/settings',requireSession,requireSuperAdministrator,async(req,res,next)=>{
+ const parsed=z.object({enabled:z.boolean()}).safeParse(req.body)
+ if(!parsed.success){res.status(400).json({error:'Choose whether the GIIT AI Assistant should be enabled or disabled.'});return}
+ try{
+  const q=await pool.query('UPDATE giit_ai_assistant_settings SET enabled=$1,updated_by=$2,updated_at=now() WHERE id=1 RETURNING enabled,updated_at',[parsed.data.enabled,req.identity!.id])
+  await pool.query('INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,$2,$3,$4)',[req.identity!.id,parsed.data.enabled?'ai_assistant.enabled':'ai_assistant.disabled','system_setting','giit_ai_assistant'])
+  res.setHeader('Cache-Control','no-store');res.json({enabled:Boolean(q.rows[0].enabled),updatedAt:q.rows[0].updated_at,message:parsed.data.enabled?'GIIT Portal AI has been enabled.':'GIIT Portal AI has been disabled.'})
+ }catch(e){next(e)}
+})
+
 app.get('/api/admin/communications/gmail/oauth/start',requireSession,adminPermission('users:manage'),async(req,res,next)=>{
   if(!gmailOAuthClientConfigured){res.status(503).json({error:'Configure Gmail OAuth credentials in the backend environment first.'});return}
   try{
