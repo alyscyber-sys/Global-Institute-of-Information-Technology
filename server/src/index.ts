@@ -58,7 +58,7 @@ async function sendGiitEmail(to:string,subject:string,textBody:string,htmlBody:s
   const raw=Buffer.from(mime,'utf8').toString('base64').replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
   const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:`Bearer ${tokenData.access_token}`,'Content-Type':'application/json'},body:JSON.stringify({raw})})
   const result=await response.json() as {id?:string;error?:{message?:string}};if(!response.ok)throw new Error('Gmail API send failed: '+(result.error?.message||'Request rejected'))
-  return {messageId:result.id||'Gmail API accepted'}
+  return {messageId:result.id||'Gmail API accepted',threadId:result.threadId||null}
  }
  if(!mailer)throw new Error('GIIT email delivery is not configured. Connect Gmail OAuth or configure SMTP.')
  return mailer.sendMail({from:mailFrom,to,subject,text:textBody,html:brandedHtml})
