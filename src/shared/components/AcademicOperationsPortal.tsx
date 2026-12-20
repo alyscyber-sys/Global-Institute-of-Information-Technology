@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react'
 import {BookOpen,ShieldCheck,Users,Plus,RefreshCw,ExternalLink} from 'lucide-react'
-import {CourseOfferingManager} from './CourseOfferingManager'\nimport {LecturerAllocationManager} from './LecturerAllocationManager'
+import {CourseOfferingManager} from './CourseOfferingManager'
+import {LecturerAllocationManager} from './LecturerAllocationManager'
 type Lecturer={id:string;display_name:string;username:string}
 type Offering={offering_id:string;code:string;title:string;academic_year:string;semester:string;programme_code?:string;programme_year?:number|null;programme_name?:string}
 type ProgrammeChoice={programme_code:string;programme_name:string}
@@ -18,7 +19,7 @@ export function AcademicOperationsPortal({canVerify=true}:{canVerify?:boolean}){
  const verify=async(id:string)=>{setBusy(true);try{await call('/api/staff/academic/learning-resources/'+id+'/verify',{});setNotice('Resource source and publication permission marked verified.');await load()}catch(e){setError(e instanceof Error?e.message:'Verification failed.')}finally{setBusy(false)}}
  const verifyProgramme=async(id:string,status:string)=>{setBusy(true);try{await call('/api/staff/registry/national-programmes/'+id+'/verify',{regulatorStatus:status});setNotice('National register check recorded.');await load()}catch(e){setError(e instanceof Error?e.message:'Registry verification failed.')}finally{setBusy(false)}}
  return <section className="mt-8 space-y-6">
-  <CourseOfferingManager/>\n  <LecturerAllocationManager/>
+  <CourseOfferingManager/>`r`n  <LecturerAllocationManager/>
   <div className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Academic Operations & Learning Registry</h2><p className="mt-1 text-sm text-muted">Manage lecturer allocations, verified national programme references and authorised learning resources.</p><div className="mt-2 flex flex-wrap gap-3 text-xs"><a className="text-brand underline" href="https://tvetcouncil.go.ug/" target="_blank" rel="noreferrer">TVET Council</a><a className="text-brand underline" href="https://www.uvtab.go.ug/curriculum" target="_blank" rel="noreferrer">UVTAB curricula</a><a className="text-brand underline" href="https://accreditation.uvtab.go.ug/" target="_blank" rel="noreferrer">UVTAB accreditation</a><a className="text-brand underline" href="https://unche.or.ug/" target="_blank" rel="noreferrer">NCHE</a></div></div><button onClick={()=>void load()} className="inline-flex items-center gap-2 text-sm text-brand"><RefreshCw size={15}/> Refresh</button></div>
   {error&&<p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">{error}</p>}{notice&&<p role="status" className="rounded-lg bg-brand-soft p-3 text-sm text-brand">{notice}</p>}
   <div className="grid gap-6 lg:grid-cols-2">
