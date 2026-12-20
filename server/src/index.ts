@@ -23,7 +23,7 @@ app.disable('x-powered-by'); app.set('trust proxy',production?1:false)
 app.use(helmet()); app.use(cors({origin,credentials:true}))
 app.use('/api',(_req,res,next)=>{res.setHeader('Cache-Control','no-store');res.setHeader('Pragma','no-cache');next()})
 app.use(express.json({limit:'16kb'})); app.use(cookieParser())
-app.use((req,res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.get('origin')!==origin){res.status(403).json({error:'Invalid request origin'});return}next()})
+app.use((req,res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.get('origin')!==origin){if(req.path.startsWith('/api/internal/ai-agents/')&&req.get('authorization')){next();return}res.status(403).json({error:'Invalid request origin'});return}next()})
 const limiter=rateLimit({windowMs:900000,limit:8,standardHeaders:'draft-8',legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:'Too many sign-in attempts. Please wait before trying again.'})})
 const digest=(s:string)=>createHash('sha256').update(s).digest('hex')
 // MailerSend SMTP is preferred when configured; legacy SMTP remains supported for existing deployments.
