@@ -1042,7 +1042,8 @@ app.post('/api/public/campus-attendance/check-in',campusCheckinLimiter,async(req
   res.status(201).json({checkin:q.rows[0],message:'Your details and campus location were verified. Attendance is pending authorised GIIT review.'})
  }catch(e){if((e as {code?:string}).code==='23505'){res.status(409).json({error:'You have already submitted campus attendance for today.'});return}next(e)}
 })
-const canReviewCampus=(req:Request)=>Boolean(req.identity&&(req.identity.permissions.includes('academics:approve')||req.identity.permissions.includes('users:manage')||req.identity.permissions.includes('attendance:manage')||req.identity.roles.some(r=>['administrator','system_administrator','super_administrator','academic_officer','lecturer'].includes(r))))
+const canReviewCampus=(req:Request)=>Boolean(req.identity&&(req.identity.permissions.includes('academics:approve')||req.identity.permissions.includes('users:manage')||req.identity.roles.some(r=>['administrator','system_administrator','super_administrator','academic_officer'].includes(r))))
+const requireCampusReview=(req:Request,res:Response,next:NextFunction)=>{if(!canReviewCampus(req)){res.status(403).json({error:'Campus-wide attendance review is reserved for authorised GIIT academic administrators.'});return}next()}
 const canManageCampusSite=(req:Request)=>Boolean(req.identity&&(req.identity.permissions.includes('users:manage')||req.identity.roles.some(r=>['administrator','system_administrator','super_administrator'].includes(r))))
 app.get('/api/staff/campus-attendance/pending',requireSession,async(req,res,next)=>{if(!canReviewCampus(req)){res.status(403).json({error:'Only authorised GIIT attendance reviewers can view this queue.'});return}try{const q=await pool.query(`SELECT c.id,c.student_number,u.display_name,u.email,s.campus_name,c.checked_in_at,c.distance_metres,c.accuracy_metres,c.status
  FROM campus_attendance_checkins c JOIN users u ON u.id=c.student_user_id JOIN campus_attendance_sites s ON s.campus_code=c.campus_code
@@ -1657,10 +1658,10 @@ app.patch('/api/staff/support/tickets/:id',requireSession,adminPermission('suppo
  app.get('/api/student/campus-attendance',requireSession,requireStudent,async(req,res,next)=>{try{const q=await pool.query(`SELECT c.id,s.campus_name,c.status,c.checked_in_at,c.distance_metres,c.review_note,c.reviewed_at
   FROM campus_attendance_checkins c JOIN campus_attendance_sites s ON s.campus_code=c.campus_code
   WHERE c.student_user_id=$1 ORDER BY c.checked_in_at DESC LIMIT 100`,[req.identity!.id]);res.json({checkins:q.rows})}catch(e){next(e)}})
- app.get('/api/lecturer/campus-attendance/pending',requireSession,requireAttendance,async(_req,res,next)=>{try{const q=await pool.query(`SELECT c.id,c.student_number,u.display_name,u.email,s.campus_name,c.checked_in_at,c.distance_metres,c.accuracy_metres,c.status
+ app.get('/api/lecturer/campus-attendance/pending',requireSession,requireAttendance,requireCampusReview,async(_req,res,next)=>{try{const q=await pool.query(`SELECT c.id,c.student_number,u.display_name,u.email,s.campus_name,c.checked_in_at,c.distance_metres,c.accuracy_metres,c.status
   FROM campus_attendance_checkins c JOIN users u ON u.id=c.student_user_id JOIN campus_attendance_sites s ON s.campus_code=c.campus_code
   WHERE c.status='pending' ORDER BY c.checked_in_at ASC LIMIT 500`);res.json({checkins:q.rows})}catch(e){next(e)}})
- app.patch('/api/lecturer/campus-attendance/:id',requireSession,requireAttendance,async(req,res,next)=>{
+ app.patch('/api/lecturer/campus-attendance/:id',requireSession,requireAttendance,requireCampusReview,async(req,res,next)=>{
   const p=z.object({decision:z.enum(['approved','rejected']),reviewNote:z.string().trim().max(500).optional()}).safeParse(req.body)
   if(!p.success){res.status(400).json({error:'Choose approve or reject for this check-in.'});return}
   try{const q=await pool.query(`UPDATE campus_attendance_checkins SET status=$1,reviewed_by=$2,reviewed_at=now(),review_note=$3
