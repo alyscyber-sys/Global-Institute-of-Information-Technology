@@ -1546,9 +1546,9 @@ app.patch('/api/staff/support/tickets/:id',requireSession,adminPermission('suppo
  app.get('/api/lecturer/courses/:offeringId/students',requireSession,requireTeaching,async(req,res,next)=>{
   try{const owned=await assignedOffering(req.identity!.id,String(req.params.offeringId));if(!owned.rowCount){res.status(404).json({error:'This course is not allocated to your lecturer account.'});return}
    const q=await pool.query(`SELECT sp.student_number,u.display_name,u.email,se.status AS enrolment_status,
-    count(DISTINCT s.id)::int AS sessions_held,
-    count(DISTINCT r.id) FILTER(WHERE r.attendance_status IN ('present','late'))::int AS sessions_attended,
-    CASE WHEN count(DISTINCT s.id)=0 THEN 0 ELSE round(100.0*count(DISTINCT r.id) FILTER(WHERE r.attendance_status IN ('present','late'))/count(DISTINCT s.id))::int END AS attendance_percent
+    count(DISTINCT s.id) FILTER(WHERE s.closed_at IS NOT NULL OR s.expires_at<=now())::int AS sessions_held,
+    count(DISTINCT r.id) FILTER(WHERE r.attendance_status IN ('present','late') AND (s.closed_at IS NOT NULL OR s.expires_at<=now()))::int AS sessions_attended,
+    CASE WHEN count(DISTINCT s.id) FILTER(WHERE s.closed_at IS NOT NULL OR s.expires_at<=now())=0 THEN 0 ELSE round(100.0*count(DISTINCT r.id) FILTER(WHERE r.attendance_status IN ('present','late') AND (s.closed_at IS NOT NULL OR s.expires_at<=now()))/count(DISTINCT s.id) FILTER(WHERE s.closed_at IS NOT NULL OR s.expires_at<=now()))::int END AS attendance_percent
     FROM student_enrolments se JOIN student_profiles sp ON sp.user_id=se.student_user_id JOIN users u ON u.id=sp.user_id
     LEFT JOIN attendance_sessions s ON s.offering_id=se.offering_id
     LEFT JOIN attendance_records r ON r.session_id=s.id AND r.student_user_id=se.student_user_id
@@ -1671,8 +1671,11 @@ app.patch('/api/staff/support/tickets/:id',requireSession,adminPermission('suppo
  })
  app.get('/api/lecturer/courses/:offeringId/attendance',requireSession,requireAttendance,async(req,res,next)=>{
   try{const a=await assignedOffering(req.identity!.id,String(req.params.offeringId));if(!a.rowCount){res.status(404).json({error:'This course is not allocated to your lecturer account.'});return}
-   const q=await pool.query(`SELECT s.id,s.session_label,s.starts_at,s.expires_at,s.closed_at,count(r.id)::int AS marked_present
-    FROM attendance_sessions s LEFT JOIN attendance_records r ON r.session_id=s.id AND r.attendance_status IN ('present','late')
+   const q=await pool.query(`SELECT s.id,s.session_label,s.starts_at,s.expires_at,s.closed_at,
+    count(r.id) FILTER(WHERE r.attendance_status IN ('present','late'))::int AS marked_present,
+    (SELECT count(*)::int FROM student_enrolments se WHERE se.offering_id=s.offering_id AND se.status='approved') AS enrolled_students,
+    GREATEST((SELECT count(*)::int FROM student_enrolments se WHERE se.offering_id=s.offering_id AND se.status='approved')-count(r.id) FILTER(WHERE r.attendance_status IN ('present','late'))::int,0) AS not_marked
+    FROM attendance_sessions s LEFT JOIN attendance_records r ON r.session_id=s.id
     WHERE s.offering_id=$1 GROUP BY s.id ORDER BY s.starts_at DESC LIMIT 50`,[req.params.offeringId]);res.json({sessions:q.rows})
   }catch(e){next(e)}
  })
