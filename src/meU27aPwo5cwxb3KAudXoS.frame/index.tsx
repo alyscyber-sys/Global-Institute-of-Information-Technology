@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+﻿import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ShieldCheck, LockKeyhole, RefreshCw, LogOut } from 'lucide-react'
 import { Crest } from '../shared/components/Crest'
 import { Navigate } from '../shared/navigation'
@@ -11,7 +11,7 @@ type ViewState = 'checking' | 'signed-out' | 'authenticated' | 'error'
 export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
   const [view, setView] = useState<ViewState>('checking')
   const [session, setSession] = useState<GiitSession | null>(null)
-  const [message, setMessage] = useState('Checking your institutional sessionâ€¦')
+  const [message, setMessage] = useState('Checking your institutional sessionÃ¢â‚¬Â¦')
   const [busy, setBusy] = useState(false)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -43,7 +43,7 @@ export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
 
   const checkSession = useCallback(async () => {
     setView('checking')
-    setMessage('Checking your institutional sessionâ€¦')
+    setMessage('Checking your institutional sessionÃ¢â‚¬Â¦')
     try {
       const current = await giitAuth.getSession()
       setSession(current)
@@ -138,7 +138,7 @@ export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
   const authenticated = view === 'authenticated' && session?.authenticated
   const roles = Array.isArray(session?.user?.roles) ? session.user.roles.map(role=>String(role).trim().toLowerCase()) : []
   const newsroomAccess = roles.some(r=>['news_administrator','news_editor','news_author','content_editor','super_administrator','super_admin','system_administrator','administrator'].includes(r))
-  useEffect(() => { if (authenticated && roles.some(r=>['news_administrator','news_editor','news_author','content_editor','super_administrator','super_admin','system_administrator','administrator'].includes(r))) onNavigateRef.current?.('newsadmin') }, [authenticated, roles.join('|')])
+  // Successful sign-in routing is handled centrally by the application shell using the assigned GIIT role.
   const staffAccess = roles.some(r=>['lecturer','admissions','finance','librarian','hr','content_editor','academic_officer','system_administrator','administrator','super_administrator','super_admin','news_administrator','news_editor','news_author'].includes(r))
   if (authenticated && showIAM && session?.user?.roles?.some(role=>['administrator','system_administrator','super_administrator'].includes(role))) return <IdentityAccessManagement onBack={() => setShowIAM(false)} />
 
@@ -151,7 +151,7 @@ export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
           <h1 className="mt-5 max-w-lg font-serif text-5xl font-semibold leading-tight">One secure gateway to your digital campus</h1>
           <p className="mt-6 max-w-md leading-relaxed text-white/75">Access university services through your assigned institutional account and permissions.</p>
         </div>
-        <div className="border-t border-white/20 pt-6 text-sm text-white/70">Global Institute of Information Technology Â· Kampala, Uganda</div>
+        <div className="border-t border-white/20 pt-6 text-sm text-white/70">Global Institute of Information Technology Ã‚Â· Kampala, Uganda</div>
       </section>
 
       <main className="flex items-center justify-center px-5 py-12 sm:px-12">
@@ -185,7 +185,7 @@ export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
             </div>
             {loginError && <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">{loginError}</p>}
             <button type="submit" disabled={busy} className="btn-primary flex w-full items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60">
-              <LockKeyhole size={17}/> {busy ? 'Signing inâ€¦' : 'Sign in securely'}
+              <LockKeyhole size={17}/> {busy ? 'Signing inÃ¢â‚¬Â¦' : 'Sign in securely'}
             </button>
             <p className="text-xs leading-relaxed text-muted">Use only an account issued by GIIT. Password recovery and multi-factor authentication will be connected through the institutional identity service.</p>
           </form>}
@@ -197,18 +197,18 @@ export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
             <label className="block text-sm">Telephone<input required className="field mt-1" value={lecturerRequest.phone} onChange={e=>setLecturerRequest(v=>({...v,phone:e.target.value}))}/></label>
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-3"><label htmlFor="lecturer-programme-search" className="block text-sm font-medium">Programmes / course areas you expect to teach</label><span className="text-xs text-muted">{selectedLecturerProgrammes.length} selected</span></div>
-              <input id="lecturer-programme-search" type="search" className="field" placeholder="Search the 48 GIIT programmesâ€¦" value={lecturerProgrammeSearch} onChange={e=>setLecturerProgrammeSearch(e.target.value)}/>
-              <p className="text-xs leading-relaxed text-muted">Select all programmes you are qualified and available to teach. The list is loaded from GIITâ€™s current programme catalogue.</p>
+              <input id="lecturer-programme-search" type="search" className="field" placeholder="Search the 48 GIIT programmesÃ¢â‚¬Â¦" value={lecturerProgrammeSearch} onChange={e=>setLecturerProgrammeSearch(e.target.value)}/>
+              <p className="text-xs leading-relaxed text-muted">Select all programmes you are qualified and available to teach. The list is loaded from GIITÃ¢â‚¬â„¢s current programme catalogue.</p>
               {lecturerProgrammeError&&<p role="alert" className="text-sm text-danger">{lecturerProgrammeError}</p>}
               <div className="max-h-72 space-y-3 overflow-y-auto rounded-lg border border-line p-3" aria-label="GIIT programme selection">
-                {lecturerProgrammes.length===0&&!lecturerProgrammeError&&<p className="text-sm text-muted">Loading GIIT programmesâ€¦</p>}
+                {lecturerProgrammes.length===0&&!lecturerProgrammeError&&<p className="text-sm text-muted">Loading GIIT programmesÃ¢â‚¬Â¦</p>}
                 {lecturerProgrammeGroups.map(group=><fieldset key={group.label} className="space-y-2"><legend className="sticky top-0 w-full bg-surface py-1 text-sm font-semibold text-brand">{group.label}</legend>{group.items.map(programme=><label key={programme.code} className="flex cursor-pointer items-start gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-brand-soft"><input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-brand" checked={selectedLecturerProgrammes.includes(programme.code)} onChange={e=>setSelectedLecturerProgrammes(current=>e.target.checked?[...current,programme.code]:current.filter(code=>code!==programme.code))}/><span className="min-w-0">{programme.name}<span className="ml-1 text-xs text-muted">({programme.code})</span></span></label>)}</fieldset>)}
                 {lecturerProgrammes.length>0&&lecturerProgrammeGroups.length===0&&<p className="text-sm text-muted">No programmes match your search.</p>}
               </div>
               {selectedLecturerProgrammes.length>0&&<div className="flex items-center justify-between gap-3"><p className="text-xs text-muted">{selectedLecturerProgrammes.length} programme(s) selected</p><button type="button" onClick={()=>setSelectedLecturerProgrammes([])} className="text-xs font-semibold text-brand underline">Clear selection</button></div>}
             </div>
             {lecturerRequestError&&<p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">{lecturerRequestError}</p>}{lecturerRequestMessage&&<p role="status" className="rounded-lg bg-brand-soft p-3 text-sm text-brand">{lecturerRequestMessage}</p>}
-            <button disabled={lecturerRequestBusy} className="btn-primary w-full">{lecturerRequestBusy?'Submittingâ€¦':'Submit lecturer access request'}</button></form>}
+            <button disabled={lecturerRequestBusy} className="btn-primary w-full">{lecturerRequestBusy?'SubmittingÃ¢â‚¬Â¦':'Submit lecturer access request'}</button></form>}
           {view==='signed-out'&&activationMessage&&<p role="status" className="mt-4 rounded-lg bg-brand-soft p-3 text-sm text-brand">{activationMessage}</p>}
           {view==='signed-out'&&activationMode&&<form onSubmit={activateAccount} className="mt-7 space-y-4 rounded-lg border border-line bg-surface p-5">
             <div><h3 className="font-semibold">Set up your GIIT student account</h3><p className="mt-2 text-sm text-muted">For students whose admission has been approved, enter the registration number, registered email and the six-digit activation code sent by GIIT to that email. The code expires after 10 minutes. Verify it before creating your password. Admissions approval is still required before full student portal access is enabled.</p></div>
@@ -217,7 +217,7 @@ export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
             <label className="block text-sm font-medium">Create password<input required minLength={8} maxLength={128} type="password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} className="field mt-2" autoComplete="new-password"/></label>
             <label className="block text-sm font-medium">Confirm password<input required minLength={8} maxLength={128} type="password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className="field mt-2" autoComplete="new-password"/></label>
             {activationError&&<p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">{activationError}</p>}
-            <button disabled={busy} className="btn-primary w-full disabled:opacity-50">{busy?'Activatingâ€¦':'Activate account securely'}</button>
+            <button disabled={busy} className="btn-primary w-full disabled:opacity-50">{busy?'ActivatingÃ¢â‚¬Â¦':'Activate account securely'}</button>
             <button type="button" onClick={()=>{setActivationMode(false);setActivationError('')}} className="w-full text-sm text-brand underline">Back to sign in</button>
           </form>}
 
@@ -225,7 +225,7 @@ export default function PortalEntry({ onNavigate, onAuthenticated }: Props) {
             <div className="flex items-center gap-2 text-sm font-semibold text-brand"><ShieldCheck size={18}/> Institutional identity verified</div>
             <p className="mt-3 text-sm">{session?.user?.displayName || 'Authenticated GIIT account'}</p>
             <p className="mt-1 text-xs text-muted">Assigned roles: {session?.user?.roles?.length ? session.user.roles.join(', ') : 'No workspace roles returned'}</p>
-            {roles.includes('student')&&<button type="button" onClick={()=>onNavigate?.('overview')} className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-3 text-sm font-semibold text-white">Open Student Portal <ArrowLeft size={16} className="rotate-180"/></button>}{staffAccess&&<button type="button" onClick={()=>onNavigate?.('workbench')} className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-brand px-4 py-3 text-sm font-semibold text-brand">Open Staff Workspace</button>}{roles.some(role=>['administrator','system_administrator','super_administrator','super_admin'].includes(role))&&<p className="mt-2 rounded-md bg-brand-soft p-3 text-xs leading-5 text-brand">Administrator quick start: open Staff Workspace â†’ Admissions application queue to review applicants, record offers and issue student activation tokens. Use Identity & Access Management for staff identities and account verification.</p>}{roles.some(role=>['super_administrator','super_admin'].includes(role))&&<button type="button" onClick={()=>onNavigate?.('superadmin')} className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-3 text-sm font-semibold text-white"><ShieldCheck size={17}/> Open Super Administrator Control Centre</button>}{newsroomAccess&&<button type="button" onClick={()=>onNavigate?.('newsadmin')} className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-brand px-4 py-3 text-sm font-semibold text-brand"><ShieldCheck size={17}/> Open News Administration Portal</button>}
+            {roles.includes('student')&&<button type="button" onClick={()=>onNavigate?.('overview')} className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-3 text-sm font-semibold text-white">Open Student Portal <ArrowLeft size={16} className="rotate-180"/></button>}{staffAccess&&<button type="button" onClick={()=>onNavigate?.('workbench')} className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-brand px-4 py-3 text-sm font-semibold text-brand">Open Staff Workspace</button>}{roles.some(role=>['administrator','system_administrator','super_administrator','super_admin'].includes(role))&&<p className="mt-2 rounded-md bg-brand-soft p-3 text-xs leading-5 text-brand">Administrator quick start: open Staff Workspace Ã¢â€ â€™ Admissions application queue to review applicants, record offers and issue student activation tokens. Use Identity & Access Management for staff identities and account verification.</p>}{roles.some(role=>['super_administrator','super_admin'].includes(role))&&<button type="button" onClick={()=>onNavigate?.('superadmin')} className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-3 text-sm font-semibold text-white"><ShieldCheck size={17}/> Open Super Administrator Control Centre</button>}{newsroomAccess&&<button type="button" onClick={()=>onNavigate?.('newsadmin')} className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-brand px-4 py-3 text-sm font-semibold text-brand"><ShieldCheck size={17}/> Open News Administration Portal</button>}
           {roles.some(role=>['administrator','system_administrator','super_administrator','super_admin'].includes(role))&&<button type="button" onClick={()=>setShowIAM(true)} className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-line px-4 py-3 text-sm font-semibold"><ShieldCheck size={17}/> Identity & Access Management</button>}{!roles.length&&<div role="status" className="mt-5 rounded-md bg-gold-soft p-4 text-sm leading-relaxed">Your identity is authenticated, but no portal role has been assigned. Contact GIIT ICT or Human Resources.</div>}
             <button type="button" disabled={busy} onClick={() => void signOut()} className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-danger"><LogOut size={16}/> Sign out</button>
           </div>}

@@ -17,6 +17,8 @@ import { ThemeControl } from '../shared/components/ThemeControl'
 import { WorkspaceErrorBoundary } from '../shared/components/WorkspaceErrorBoundary'
 import AlumniPortal from '../shared/components/AlumniPortal'
 import PublicCampusAttendance from '../shared/components/PublicCampusAttendance'
+import SuperAdministratorControlCentre from '../shared/components/SuperAdministratorControlCentre'
+import NewsAdministratorPortal from '../shared/components/NewsAdministratorPortal'
 
 export const viewport = 'web'
 export const args = { registrationHold: false, recordsState: 'default' }
@@ -25,8 +27,9 @@ export const folders = [
  { id:'public', name:'Public website', frames:['nkeNnTr4Shk7qioAkXEopW','fjmFuXbGKxtMUcbF9STy9b','smtCE3asKoTexikgQVttUk','a5MGCQ5mvMncaL8zdkzJYc','jysL9vVfCsxnAkKfVqSg1b'] },
  { id:'student', name:'Student portal', frames:['meU27aPwo5cwxb3KAudXoS','hFVBFKz5p94s2FkevA2BnC','i35gZFTZ6TsRWs79uK66My','n8ryobgr658oEMTCeYgb36','ak3MBFKXojSbCdfQNMTcmY','f15JF4ZtrriyTb7AfMh9aG'] },
  { id:'staff', name:'Staff portals', frames:['kVVVuJAwdeAffptTNN64H5'] },
+ { id:'super-admin', name:'Super Administrator', frames:['super-administrator-control-centre'] },
 ]
-const protectedScreens = new Set(['hFVBFKz5p94s2FkevA2BnC','i35gZFTZ6TsRWs79uK66My','n8ryobgr658oEMTCeYgb36','ak3MBFKXojSbCdfQNMTcmY','f15JF4ZtrriyTb7AfMh9aG','kVVVuJAwdeAffptTNN64H5'])
+const protectedScreens = new Set(['news-administrator-portal','super-administrator-control-centre','hFVBFKz5p94s2FkevA2BnC','i35gZFTZ6TsRWs79uK66My','n8ryobgr658oEMTCeYgb36','ak3MBFKXojSbCdfQNMTcmY','f15JF4ZtrriyTb7AfMh9aG','kVVVuJAwdeAffptTNN64H5'])
 export default function Prototype(props: Partial<typeof args> & { start?: string }) {
  const { start, registrationHold, recordsState } = { ...args, ...props }
  const [screen,setScreen] = useState(start ?? 'nkeNnTr4Shk7qioAkXEopW')
@@ -37,7 +40,7 @@ export default function Prototype(props: Partial<typeof args> & { start?: string
  const [query,setQuery] = useState(''); const [code,setCode] = useState('BSCS')
  const [section,setSection] = useState('about'); const [context,setContext] = useState('')
  const [registered,setRegistered] = useState(false); const [selected,setSelected] = useState<string[] | undefined>()
- const routeMap: Partial<Record<Route,string>> = {home:'nkeNnTr4Shk7qioAkXEopW',programmes:'fjmFuXbGKxtMUcbF9STy9b',detail:'smtCE3asKoTexikgQVttUk',admissions:'a5MGCQ5mvMncaL8zdkzJYc',portal:'meU27aPwo5cwxb3KAudXoS',overview:'hFVBFKz5p94s2FkevA2BnC',registration:'i35gZFTZ6TsRWs79uK66My',academics:'n8ryobgr658oEMTCeYgb36',finance:'ak3MBFKXojSbCdfQNMTcmY',services:'f15JF4ZtrriyTb7AfMh9aG',workbench:'kVVVuJAwdeAffptTNN64H5',alumni:'alumni'}
+ const routeMap: Partial<Record<Route,string>> = {home:'nkeNnTr4Shk7qioAkXEopW',programmes:'fjmFuXbGKxtMUcbF9STy9b',detail:'smtCE3asKoTexikgQVttUk',admissions:'a5MGCQ5mvMncaL8zdkzJYc',portal:'meU27aPwo5cwxb3KAudXoS',overview:'hFVBFKz5p94s2FkevA2BnC',registration:'i35gZFTZ6TsRWs79uK66My',academics:'n8ryobgr658oEMTCeYgb36',finance:'ak3MBFKXojSbCdfQNMTcmY',services:'f15JF4ZtrriyTb7AfMh9aG',workbench:'kVVVuJAwdeAffptTNN64H5',alumni:'alumni',superadmin:'super-administrator-control-centre',newsadmin:'news-administrator-portal'}
  type GiitRouteHistory = {screen:string;query:string;code:string;section:string;context:string;scrollY?:number}
  const readRoute = (value: unknown): GiitRouteHistory | null => {
   if(!value || typeof value!=='object') return null
@@ -107,19 +110,25 @@ export default function Prototype(props: Partial<typeof args> & { start?: string
    setCode(nextCode);setQuery(nextQuery);setContext(nextContext);setSection(nextSection);setScreen(nextScreen)
    window.scrollTo({top:0,behavior:'auto'})
  }
- const roles=session?.user?.roles??[]
- const staffPortalRole=roles.includes('super_administrator')?'Administrator':roles.includes('news_administrator')?'News Administrator':roles.includes('news_editor')?'News Editor':roles.includes('news_author')?'News Author':roles.includes('lecturer')?'Lecturer':roles.includes('academic_officer')?'Academic Affairs Officer':roles.includes('admissions')?'Admissions Officer':roles.includes('finance')?'Finance Officer':roles.includes('librarian')?'Librarian':roles.includes('hr')?'HR Officer':roles.includes('content_editor')?'Content Editor':'Administrator'
+ const roles=(session?.user?.roles??[]).map(role=>String(role).trim().toLowerCase())
+ // A returning authenticated newsroom administrator must land in the newsroom, not remain on the gateway.
+ useEffect(()=>{if(screen==='meU27aPwo5cwxb3KAudXoS'&&session?.authenticated&&roles.includes('news_administrator'))navigate('newsadmin')},[screen,session])
+ const staffPortalRole=roles.some(r=>['super_administrator','super_admin'].includes(r))?'Administrator':roles.includes('news_administrator')?'News Administrator':roles.includes('news_editor')?'News Editor':roles.includes('news_author')?'News Author':roles.includes('lecturer')?'Lecturer':roles.includes('academic_officer')?'Academic Affairs Officer':roles.includes('admissions')?'Admissions Officer':roles.includes('finance')?'Finance Officer':roles.includes('librarian')?'Librarian':roles.includes('hr')?'HR Officer':roles.includes('content_editor')?'Content Editor':'Administrator'
  // Enforce workspace entry against the authenticated server session and assigned roles.
  if(screen==='campus-attendance') return <PublicCampusAttendance/>
  if(screen==='alumni') return <AlumniPortal onNavigate={navigate}/>
- if(screen==='meU27aPwo5cwxb3KAudXoS') return <PortalEntry onNavigate={navigate} onAuthenticated={setSession}/>
+ if(screen==='meU27aPwo5cwxb3KAudXoS') return <PortalEntry onNavigate={navigate} onAuthenticated={(next)=>{setSession(next);const assigned=(next.user?.roles??[]).map(role=>String(role).trim().toLowerCase());if(assigned.some(role=>['super_administrator','super_admin'].includes(role)))navigate('superadmin');else if(assigned.some(role=>['news_administrator','news_editor','news_author','content_editor'].includes(role)))navigate('newsadmin');else if(assigned.includes('student'))navigate('overview');else if(assigned.some(role=>['lecturer','admissions','finance','librarian','hr','academic_officer','system_administrator','administrator'].includes(role)))navigate('workbench')}}/>
  if(protectedScreens.has(screen)){
+  if(screen==='super-administrator-control-centre'&&!roles.some(r=>['super_administrator','super_admin'].includes(r))) return <PortalEntry onNavigate={navigate} onAuthenticated={setSession}/>
+  if(screen==='news-administrator-portal'&&!roles.some(r=>['news_administrator','news_editor','news_author','content_editor','super_administrator','system_administrator','administrator'].includes(r))) return <PortalEntry onNavigate={navigate} onAuthenticated={setSession}/>
   if(!sessionChecked||!session?.authenticated) return <PortalEntry onNavigate={navigate} onAuthenticated={setSession}/>
   const studentScreen=['hFVBFKz5p94s2FkevA2BnC','i35gZFTZ6TsRWs79uK66My','n8ryobgr658oEMTCeYgb36','ak3MBFKXojSbCdfQNMTcmY','f15JF4ZtrriyTb7AfMh9aG'].includes(screen)
   const staffRoles=['lecturer','admissions','finance','librarian','hr','content_editor','news_author','news_editor','news_administrator','super_administrator','academic_officer','system_administrator','administrator']
   if(studentScreen&&!roles.includes('student')) return <PortalEntry onNavigate={navigate} onAuthenticated={setSession}/>
   if(screen==='kVVVuJAwdeAffptTNN64H5'&&!roles.some(r=>staffRoles.includes(r))) return <PortalEntry onNavigate={navigate} onAuthenticated={setSession}/>
  }
+ if(screen==='news-administrator-portal') return <WorkspaceErrorBoundary><NewsAdministratorPortal role={roles.includes('news_administrator')?'News Administrator':roles.includes('news_editor')?'News Editor':roles.includes('news_author')?'News Author':roles.includes('content_editor')?'Communications / News Editor':'System Administrator'} onNavigate={navigate}/></WorkspaceErrorBoundary>
+ if(screen==='super-administrator-control-centre') return <WorkspaceErrorBoundary><SuperAdministratorControlCentre onNavigate={navigate} initialArea={context}/></WorkspaceErrorBoundary>
  if(screen==='jysL9vVfCsxnAkKfVqSg1b') return <UniversityDirectory key={section} section={section} article={context} onNavigate={navigate}/>
  if(screen==='hFVBFKz5p94s2FkevA2BnC') return <StudentOverview onNavigate={navigate}/>
  if(screen==='i35gZFTZ6TsRWs79uK66My') return <CourseRegistration onNavigate={navigate}/>
