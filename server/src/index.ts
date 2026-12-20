@@ -1070,9 +1070,19 @@ app.get('/api/student/invoices/:id/pdf',requireSession,requireStudent,async(req,
    ORDER BY co.academic_year DESC,co.semester,cu.code`,[req.identity!.id]);res.json({courses:q.rows})}catch(e){next(e)}
  })
  app.get('/api/student/attendance',requireSession,requireStudent,async(req,res,next)=>{
-  try{const q=await pool.query(`SELECT r.student_number,r.attendance_status,r.verified_at,cu.code,cu.title,s.session_label,co.academic_year,co.semester
-   FROM attendance_records r JOIN attendance_sessions s ON s.id=r.session_id JOIN course_offerings co ON co.id=s.offering_id
-   JOIN course_units cu ON cu.id=co.course_unit_id WHERE r.student_user_id=$1 ORDER BY r.verified_at DESC LIMIT 200`,[req.identity!.id]);res.json({attendance:q.rows})}catch(e){next(e)}
+  try{const [q,summary]=await Promise.all([
+   pool.query(`SELECT r.student_number,r.attendance_status,r.verified_at,cu.code,cu.title,s.session_label,co.academic_year,co.semester
+    FROM attendance_records r JOIN attendance_sessions s ON s.id=r.session_id JOIN course_offerings co ON co.id=s.offering_id
+    JOIN course_units cu ON cu.id=co.course_unit_id WHERE r.student_user_id=$1 ORDER BY r.verified_at DESC LIMIT 200`,[req.identity!.id]),
+   pool.query(`SELECT co.id AS offering_id,cu.code,cu.title,co.academic_year,co.semester,
+    count(DISTINCT s.id) FILTER(WHERE s.closed_at IS NOT NULL OR s.expires_at<=now())::int AS sessions_held,
+    count(DISTINCT r.id) FILTER(WHERE r.attendance_status IN ('present','late') AND (s.closed_at IS NOT NULL OR s.expires_at<=now()))::int AS sessions_attended,
+    CASE WHEN count(DISTINCT s.id) FILTER(WHERE s.closed_at IS NOT NULL OR s.expires_at<=now())=0 THEN 0
+     ELSE round(100.0*count(DISTINCT r.id) FILTER(WHERE r.attendance_status IN ('present','late') AND (s.closed_at IS NOT NULL OR s.expires_at<=now()))/count(DISTINCT s.id) FILTER(WHERE s.closed_at IS NOT NULL OR s.expires_at<=now()))::int END AS attendance_percent
+    FROM student_enrolments se JOIN course_offerings co ON co.id=se.offering_id JOIN course_units cu ON cu.id=co.course_unit_id
+    LEFT JOIN attendance_sessions s ON s.offering_id=co.id LEFT JOIN attendance_records r ON r.session_id=s.id AND r.student_user_id=se.student_user_id
+    WHERE se.student_user_id=$1 AND se.status='approved' GROUP BY co.id,cu.code,cu.title,co.academic_year,co.semester ORDER BY co.academic_year DESC,co.semester,cu.code`,[req.identity!.id])
+  ]);res.json({attendance:q.rows,summary:summary.rows})}catch(e){next(e)}
  })
 
  // Public permanent-campus QR flow: match submitted identity against an active GIIT student profile.
