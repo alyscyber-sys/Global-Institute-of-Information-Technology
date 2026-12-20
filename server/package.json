@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "migrate": "tsx src/migrate.ts",
     "create-admin": "tsx src/create-admin.ts",
-    "restore-admin-to-neon": "node scripts/restore-admin-to-neon.mjs"
+    "restore-admin-to-neon": "node scripts/restore-admin-to-neon.mjs",
+    "agent-gateway": "node agent-gateway/desktop-agent.mjs"
   },
   "dependencies": {
     "@types/nodemailer": "^8.0.2",

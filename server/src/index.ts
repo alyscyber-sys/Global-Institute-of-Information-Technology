@@ -4,7 +4,7 @@ import helmet from 'helmet'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
 import { rateLimit } from 'express-rate-limit'
-import { randomBytes, randomInt, createHash, createCipheriv, createDecipheriv } from 'node:crypto'
+import { randomBytes, randomInt, createHash, createCipheriv, createDecipheriv, timingSafeEqual } from 'node:crypto'
 import nodemailer from 'nodemailer'
 import multer from 'multer'
 import { mkdirSync, unlinkSync, readFileSync, existsSync } from 'node:fs'
@@ -248,6 +248,65 @@ const giitAiPortalRules:Record<string,{roles:string[];title:string;instructions:
  superadmin:{roles:['super_administrator','system_administrator','administrator'],title:'GIIT System Governance Assistant',instructions:'Provide security, infrastructure and system-governance guidance. Never request, expose or reproduce passwords, API keys, tokens, database credentials, private records or unrestricted database contents. Do not execute privileged actions or bypass approval controls.'}
 }
 const giitAiLimiter=rateLimit({windowMs:60000,limit:12,standardHeaders:'draft-8',legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:'GIIT AI usage limit reached. Please wait one minute before trying again.'})})
+// Hybrid GIIT AI agent gateway. The desktop worker only makes outbound HTTPS requests.
+const agentGatewayLimiter=rateLimit({windowMs:60000,limit:6,standardHeaders:'draft-8',legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:'GIIT agent requests are temporarily rate limited.'})})
+function requireAgentGateway(req:Request,res:Response,next:NextFunction){
+ const expected=(process.env.GIIT_AGENT_GATEWAY_KEY||'').trim()
+ const supplied=(req.get('authorization')||'').replace(/^Bearer\s+/i,'').trim()
+ if(!expected){res.status(503).json({error:'GIIT desktop agent gateway is not configured.'});return}
+ const a=createHash('sha256').update(expected).digest(),b=createHash('sha256').update(supplied).digest()
+ if(!supplied||!timingSafeEqual(a,b)){res.status(401).json({error:'Agent gateway authentication failed.'});return}
+ next()
+}
+app.post('/api/ai/agents/dispatch',requireSession,requireSuperAdministrator,agentGatewayLimiter,async(req,res,next)=>{
+ const parsed=z.object({task:z.string().trim().min(5).max(8000),agents:z.array(z.enum(['claude','codex','opencode'])).min(1).max(3)}).safeParse(req.body)
+ if(!parsed.success){res.status(400).json({error:'Provide a task and select at least one supported agent.'});return}
+ const agents=[...new Set(parsed.data.agents)]
+ if(agents.length!==parsed.data.agents.length){res.status(400).json({error:'Each agent may be selected only once.'});return}
+ try{
+  const setting=await pool.query('SELECT enabled FROM giit_ai_assistant_settings WHERE id=1')
+  if(!setting.rows[0]?.enabled){res.status(503).json({error:'GIIT AI is switched off by the Super Administrator.'});return}
+  const batch=await pool.query('SELECT gen_random_uuid() AS id')
+  const client=await pool.connect()
+  try{
+   await client.query('BEGIN')
+   for(const agent of agents)await client.query('INSERT INTO giit_ai_agent_jobs(batch_id,requested_by,agent,prompt) VALUES($1,$2,$3,$4)',[batch.rows[0].id,req.identity!.id,agent,parsed.data.task])
+   await client.query('INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,\'ai.agents.dispatched\',\'ai_agent_batch\',$2)',[req.identity!.id,batch.rows[0].id])
+   await client.query('COMMIT')
+  }catch(error){await client.query('ROLLBACK');throw error}finally{client.release()}
+  res.status(202).json({batchId:batch.rows[0].id,agents,status:'queued',message:'Agent tasks queued for the connected GIIT desktop gateway.'})
+ }catch(error){next(error)}
+})
+app.get('/api/ai/agents/jobs/:batchId',requireSession,requireSuperAdministrator,async(req,res,next)=>{
+ try{
+  const q=await pool.query('SELECT id,agent,status,result,error_message,created_at,started_at,completed_at FROM giit_ai_agent_jobs WHERE batch_id=$1 AND requested_by=$2 ORDER BY agent',[req.params.batchId,req.identity!.id])
+  if(!q.rowCount){res.status(404).json({error:'Agent batch not found.'});return}
+  res.setHeader('Cache-Control','no-store');res.json({jobs:q.rows})
+ }catch(error){next(error)}
+})
+app.post('/api/internal/ai-agents/claim',requireAgentGateway,async(req,res,next)=>{
+ const parsed=z.object({workerId:z.string().trim().min(8).max(120)}).safeParse(req.body)
+ if(!parsed.success){res.status(400).json({error:'Invalid desktop worker identity.'});return}
+ try{
+  const q=await pool.query(`WITH next_job AS (
+   SELECT id FROM giit_ai_agent_jobs WHERE status='pending' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1
+  )
+  UPDATE giit_ai_agent_jobs j SET status='running',worker_id=$1,started_at=now()
+  FROM next_job WHERE j.id=next_job.id
+  RETURNING j.id,j.agent,j.prompt`,[parsed.data.workerId])
+  if(!q.rowCount){res.status(204).end();return}
+  res.json(q.rows[0])
+ }catch(error){next(error)}
+})
+app.post('/api/internal/ai-agents/:id/complete',requireAgentGateway,async(req,res,next)=>{
+ const parsed=z.object({workerId:z.string().trim().min(8).max(120),status:z.enum(['completed','failed']),result:z.string().max(16000).optional(),error:z.string().max(3000).optional()}).safeParse(req.body)
+ if(!parsed.success){res.status(400).json({error:'Invalid agent completion payload.'});return}
+ try{
+  const q=await pool.query('UPDATE giit_ai_agent_jobs SET status=$1,result=$2,error_message=$3,completed_at=now() WHERE id=$4 AND worker_id=$5 AND status=\'running\' RETURNING id,status',[parsed.data.status,parsed.data.status==='completed'?parsed.data.result||'No result returned.':null,parsed.data.status==='failed'?parsed.data.error||'Agent failed.':null,req.params.id,parsed.data.workerId])
+  if(!q.rowCount){res.status(409).json({error:'Agent job is no longer assigned to this worker.'});return}
+  res.json({job:q.rows[0]})
+ }catch(error){next(error)}
+})
 app.post('/api/ai/assistant/chat',requireSession,giitAiLimiter,async(req,res,next)=>{
  const parsed=z.object({portal:z.enum(['student','admissions','lecturer','academic','finance','hr','library','newsroom','alumni','superadmin']),messages:z.array(z.object({role:z.enum(['user','assistant']),content:z.string().trim().min(1).max(4000)})).min(1).max(12)}).safeParse(req.body)
  if(!parsed.success){res.status(400).json({error:'Send a supported GIIT portal and between 1 and 12 short chat messages.'});return}

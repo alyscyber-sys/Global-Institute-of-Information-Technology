@@ -36,3 +36,6 @@ public/images/giit-logo-upload.b64
 
 # Cloudflare Wrangler local state
 .wrangler/
+
+# Per-machine secret for the outbound GIIT agent gateway
+server/agent-gateway/desktop.env
