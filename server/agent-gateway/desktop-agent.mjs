@@ -1,13 +1,15 @@
 import 'dotenv/config'
 import { spawn } from 'node:child_process'
 import { readFileSync, existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
-const configPath=resolve(process.cwd(),'agent-gateway','desktop.env')
+const here=dirname(fileURLToPath(import.meta.url))
+const configPath=resolve(here,'desktop.env')
 if(existsSync(configPath))for(const line of readFileSync(configPath,'utf8').split(/\r?\n/)){const m=line.match(/^([A-Z0-9_]+)=(.*)$/);if(m&&!process.env[m[1]])process.env[m[1]]=m[2].trim()}
 const api=(process.env.GIIT_AGENT_CLOUD_API||'https://global-institute-of-information.onrender.com').replace(/\/+$/,'')
 const key=process.env.GIIT_AGENT_GATEWAY_KEY||'',workerId='giit-desktop-'+randomUUID()
-const repo=process.env.GIIT_AGENT_WORKDIR||resolve(process.cwd(),'..'),node=process.env.GIIT_AGENT_NODE||process.execPath
+const repo=process.env.GIIT_AGENT_WORKDIR||resolve(here,'..','..'),node=process.env.GIIT_AGENT_NODE||process.execPath
 const claudeBin=process.env.GIIT_CLAUDE_BIN||'',codexScript=process.env.GIIT_CODEX_SCRIPT||'',opencodeBin=process.env.GIIT_OPENCODE_BIN||''
 if(!key||key.length<48)throw new Error('GIIT_AGENT_GATEWAY_KEY missing or too short. Configure desktop.env.')
 const headers={Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'}
