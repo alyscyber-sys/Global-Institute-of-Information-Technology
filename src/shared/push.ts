@@ -1,15 +1,18 @@
 import type { MessagePayload } from '@firebase/messaging'
 
 const env=import.meta.env
+// These are Firebase's public web-app settings (not service-account credentials).
+// Keep env overrides for alternate deployments, while ensuring Cloudflare's
+// Git-integrated build works even when no build variables have been entered.
 const config={
-  apiKey:env.VITE_FIREBASE_API_KEY||'',
-  authDomain:env.VITE_FIREBASE_AUTH_DOMAIN||'',
-  projectId:env.VITE_FIREBASE_PROJECT_ID||'',
-  storageBucket:env.VITE_FIREBASE_STORAGE_BUCKET||'',
-  messagingSenderId:env.VITE_FIREBASE_MESSAGING_SENDER_ID||'',
-  appId:env.VITE_FIREBASE_APP_ID||''
+  apiKey:env.VITE_FIREBASE_API_KEY||'AIzaSyD0MyCFv9Ui-utkl6Mxyr0HiprWZU7bwdo',
+  authDomain:env.VITE_FIREBASE_AUTH_DOMAIN||'giit-notifications.firebaseapp.com',
+  projectId:env.VITE_FIREBASE_PROJECT_ID||'giit-notifications',
+  storageBucket:env.VITE_FIREBASE_STORAGE_BUCKET||'giit-notifications.firebasestorage.app',
+  messagingSenderId:env.VITE_FIREBASE_MESSAGING_SENDER_ID||'210509167631',
+  appId:env.VITE_FIREBASE_APP_ID||'1:210509167631:web:758421c5e74fe24a35b77a'
 }
-const vapidKey=env.VITE_FIREBASE_VAPID_KEY||''
+const vapidKey=env.VITE_FIREBASE_VAPID_KEY||'BNhVaooX1TQYtn7Ta5ofN8LCPqG9t7ExwQLagzv8IzVORYriIusbNbnIW_L5CmZcl_w-noLH-UNd6zidyDiScu0'
 const configured=Boolean(config.apiKey&&config.projectId&&config.messagingSenderId&&config.appId&&vapidKey)
 
 export function isGiitPushClientConfigured(){return configured}
