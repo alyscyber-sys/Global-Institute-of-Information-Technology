@@ -65,5 +65,5 @@ export const giitApi = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   }),
-  delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  delete: <T>(path: string, body?: unknown) => request<T>(path, { method: 'DELETE', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }),
 }

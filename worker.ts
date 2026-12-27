@@ -42,6 +42,12 @@ export default {
       : request
     const assetResponse = await env.ASSETS.fetch(assetRequest)
     const contentType = assetResponse.headers.get('content-type') || ''
+    if (incoming.pathname === '/firebase-messaging-sw.js') {
+      const headers = new Headers(assetResponse.headers)
+      headers.set('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0')
+      headers.set('Service-Worker-Allowed', '/')
+      return new Response(assetResponse.body, { status: assetResponse.status, statusText: assetResponse.statusText, headers })
+    }
     if (contentType.includes('text/html')) {
       const headers = new Headers(assetResponse.headers)
       headers.set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0')
