@@ -14,6 +14,7 @@ import { z } from 'zod'
 import { pool } from './db.js'
 import { getInfobipStatus, getMetaWhatsAppStatus, sendInfobipSms, sendInfobipWhatsAppTemplate, sendGiitWhatsAppTemplate } from './communications.js'
 import { makeFinancePdf } from './finance-pdf.js'
+import { startGiitPushWorker, giitFcmReady } from './push.js'
 
 const app=express(), production=process.env.NODE_ENV==='production'
 const origin=process.env.APP_ORIGIN||'http://localhost:5173'
@@ -170,6 +171,23 @@ app.patch('/api/me/notifications/:id/acknowledge',requireSession,async(req,res,n
   if(!q.rowCount){res.status(404).json({error:'Acknowledgement-required message not found in your account.'});return}
   res.json({notification:q.rows[0]});
  }catch(e){next(e)}
+});
+app.get('/api/me/push/status',requireSession,async(req,res,next)=>{
+ try{const q=await pool.query('SELECT count(*)::int AS devices FROM user_push_devices WHERE user_id=$1 AND enabled=true',[req.identity!.id]);res.setHeader('Cache-Control','no-store');res.json({configured:giitFcmReady(),enabledDevices:q.rows[0].devices||0})}catch(e){next(e)}
+});
+app.post('/api/me/push/devices',requireSession,async(req,res,next)=>{
+ const p=z.object({token:z.string().trim().min(40).max(4096),platform:z.enum(['web','android','ios']).default('web')}).safeParse(req.body);
+ if(!p.success){res.status(400).json({error:'A valid push token is required.'});return}
+ if(!giitFcmReady()){res.status(503).json({error:'GIIT push delivery is not configured yet.'});return}
+ try{
+  await pool.query("INSERT INTO user_push_devices(user_id,token,platform,user_agent,enabled,last_seen_at) VALUES($1,$2,$3,$4,true,now()) ON CONFLICT(token) DO UPDATE SET user_id=EXCLUDED.user_id,platform=EXCLUDED.platform,user_agent=EXCLUDED.user_agent,enabled=true,consented_at=now(),last_seen_at=now()",[req.identity!.id,p.data.token,p.data.platform,String(req.get('user-agent')||'').slice(0,500)]);
+  res.status(201).json({enabled:true,message:'Push notifications enabled on this device.'});
+ }catch(e){next(e)}
+});
+app.delete('/api/me/push/devices',requireSession,async(req,res,next)=>{
+ const p=z.object({token:z.string().trim().min(40).max(4096)}).safeParse(req.body);
+ if(!p.success){res.status(400).json({error:'A valid push token is required.'});return}
+ try{await pool.query('UPDATE user_push_devices SET enabled=false WHERE user_id=$1 AND token=$2',[req.identity!.id,p.data.token]);res.json({enabled:false})}catch(e){next(e)}
 });
 app.get('/api/me/notifications',requireSession,async(req,res,next)=>{
  try{
@@ -2358,6 +2376,7 @@ app.patch('/api/admin/alumni/registration-requests/:id',requireSession,adminPerm
 // End GIIT ALUMNI PORTAL API
 app.use((e:unknown,_req:Request,res:Response,_next:NextFunction)=>{const error=e as {type?:string;status?:number;code?:string;message?:string;name?:string};if(error?.type==='entity.parse.failed'||error instanceof SyntaxError){res.status(400).json({error:'Invalid JSON request body. Send a valid JSON object with the application/json content type.'});return}if(error?.code==='LIMIT_FILE_SIZE'){res.status(413).json({error:'The uploaded file exceeds its allowed size limit.'});return}if(error?.name==='MulterError'||error?.message?.startsWith('Only PDF, PNG, JPG and WEBP')||error?.message?.startsWith('Newsroom media accepts')||error?.message?.startsWith('Only PDF, DOCX')||error?.message?.startsWith('Digital library accepts')){res.status(400).json({error:error.message||'Invalid payment evidence file.'});return}console.error('API error',e);res.status(500).json({error:'An internal server error occurred.'})})
 const newsroomScheduler=setInterval(async()=>{try{const due=await pool.query("UPDATE news_articles SET status='published',published_at=now(),updated_at=now() WHERE status='scheduled' AND publish_at<=now() RETURNING id");for(const a of due.rows){await pool.query("INSERT INTO news_workflow_history(article_id,from_status,to_status,comment) VALUES($1,'scheduled','published','Automatically published by GIIT newsroom scheduler')",[a.id]);await pool.query("INSERT INTO audit_log(action,target_type,target_id) VALUES('news.article.auto_published','news_article',$1)",[a.id])}const expired=await pool.query("UPDATE news_articles SET status='archived',archived_at=now(),updated_at=now() WHERE status='published' AND expires_at IS NOT NULL AND expires_at<=now() RETURNING id");for(const a of expired.rows){await pool.query("INSERT INTO news_workflow_history(article_id,from_status,to_status,comment) VALUES($1,'published','archived','Automatically archived after expiry')",[a.id]);await pool.query("INSERT INTO audit_log(action,target_type,target_id) VALUES('news.article.auto_archived','news_article',$1)",[a.id])}}catch(e){console.error('GIIT newsroom scheduler error',e)}},30000);newsroomScheduler.unref()
+startGiitPushWorker()
 const port=Number(process.env.PORT||4000);app.listen(port,()=>console.log('GIIT API listening on '+port))
 process.on('SIGTERM',()=>{void pool.end().finally(()=>process.exit(0))})
 
