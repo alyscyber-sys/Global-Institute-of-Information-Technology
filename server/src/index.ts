@@ -1185,6 +1185,36 @@ app.post('/api/student/library/reservations',requireSession,requireStudent,async
   res.status(201).json({reservation:q.rows[0]})
  }catch(e){await client.query('ROLLBACK');if((e as {code?:string}).code==='23505'){res.status(409).json({error:'You already have an active reservation for this title.'});return}next(e)}finally{client.release()}
 })
+app.get('/api/student/contact-centre/messages',requireSession,requireStudent,async(req,res,next)=>{
+ try{
+  const q=await pool.query(`SELECT m.id,m.subject,m.body,m.created_at,m.sent_at,u.display_name AS sender_name,
+   COALESCE((SELECT json_agg(json_build_object('id',r.id,'body',r.body,'created_at',r.created_at) ORDER BY r.created_at)
+    FROM contact_centre_student_replies r WHERE r.contact_message_id=m.id),'[]'::json) AS replies
+   FROM contact_centre_messages m JOIN users u ON u.id=m.sender_user_id
+   WHERE m.recipient_type='student' AND m.recipient_id=$1 AND m.status='sent'
+   ORDER BY m.sent_at DESC NULLS LAST,m.created_at DESC LIMIT 100`,[req.identity!.id]);
+  res.json({messages:q.rows})
+ }catch(e){next(e)}
+});
+app.post('/api/student/contact-centre/messages/:id/reply',requireSession,requireStudent,async(req,res,next)=>{
+ const p=z.object({body:z.string().trim().min(1).max(12000)}).safeParse(req.body);
+ if(!p.success){res.status(400).json({error:'Write a reply of up to 12,000 characters.'});return}
+ try{
+  const q=await pool.query(`SELECT m.id,m.subject,u.email,u.display_name
+   FROM contact_centre_messages m JOIN users u ON u.id=m.sender_user_id
+   WHERE m.id=$1 AND m.recipient_type='student' AND m.recipient_id=$2 AND m.status='sent'`,[req.params.id,req.identity!.id]);
+  if(!q.rowCount){res.status(404).json({error:'This message was not found in your account.'});return}
+  const target=q.rows[0];
+  if(!target.email||!target.email.includes('@')){res.status(409).json({error:'The staff sender has no valid reply address recorded.'});return}
+  const subject='Re: '+String(target.subject).replace(/^(re:\s*)+/i,'');
+  const safe=p.data.body.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r?\n/g,'<br>');
+  const sent=await sendGiitEmail(target.email,subject,p.data.body,'<div><p>'+safe+'</p><hr><p>Reply from GIIT student portal.</p></div>');
+  const saved=await pool.query(`INSERT INTO contact_centre_student_replies(contact_message_id,sender_user_id,body,provider_message_id,status)
+   VALUES($1,$2,$3,$4,'sent') RETURNING id,body,created_at`,[target.id,req.identity!.id,p.data.body,String(sent.messageId||'').slice(0,1000)]);
+  await pool.query("INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,'student.contact_centre.replied','contact_centre_message',$2)",[req.identity!.id,target.id]);
+  res.status(201).json({reply:saved.rows[0],sent:true});
+ }catch(e){next(e)}
+});
 app.get('/api/student/support/tickets',requireSession,requireStudent,async(req,res,next)=>{
  try{const q=await pool.query('SELECT id,category,subject,description,status,created_at,updated_at FROM student_support_tickets WHERE student_user_id=$1 ORDER BY created_at DESC LIMIT 100',[req.identity!.id]);res.json({tickets:q.rows})}catch(e){next(e)}
 })

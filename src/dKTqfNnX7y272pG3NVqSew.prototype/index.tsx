@@ -134,7 +134,7 @@ export default function Prototype(props: Partial<typeof args> & { start?: string
  if(screen==='i35gZFTZ6TsRWs79uK66My') return <CourseRegistration onNavigate={navigate}/>
  if(screen==='n8ryobgr658oEMTCeYgb36') return <AcademicRecords onNavigate={navigate}/>
  if(screen==='ak3MBFKXojSbCdfQNMTcmY') return <StudentFinance onNavigate={navigate}/>
- if(screen==='f15JF4ZtrriyTb7AfMh9aG') return <StudentServices onNavigate={navigate}/>
+ if(screen==='f15JF4ZtrriyTb7AfMh9aG') return <StudentServices onNavigate={navigate} initialMessageId={new URLSearchParams(window.location.search).get('giitMessage')||undefined}/>
  if(screen==='kVVVuJAwdeAffptTNN64H5') return <WorkspaceErrorBoundary><StaffWorkspace role={staffPortalRole} onNavigate={navigate}/></WorkspaceErrorBoundary>
  if(screen==='fjmFuXbGKxtMUcbF9STy9b') return <Programmes query={query} onNavigate={navigate} onSelect={c=>navigate('detail',c)}/>
  if(screen==='smtCE3asKoTexikgQVttUk') return <ProgrammeDetail code={code} onNavigate={navigate}/>

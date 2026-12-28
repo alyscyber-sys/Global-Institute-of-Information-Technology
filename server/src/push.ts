@@ -51,6 +51,38 @@ async function getGoogleAccessToken():Promise<string> {
 }
 
 const publicAppUrl=(process.env.GIIT_PUBLIC_APP_URL||'https://global-institute-of-information-technology.alyscyber.workers.dev').replace(/\/$/,'')
+const portalScreens:Record<string,string>={
+  student:'hFVBFKz5p94s2FkevA2BnC',
+  lecturer:'kVVVuJAwdeAffptTNN64H5',
+  finance:'kVVVuJAwdeAffptTNN64H5',
+  hr:'kVVVuJAwdeAffptTNN64H5',
+  library:'kVVVuJAwdeAffptTNN64H5',
+  admissions:'kVVVuJAwdeAffptTNN64H5',
+  administration:'kVVVuJAwdeAffptTNN64H5',
+  services:'kVVVuJAwdeAffptTNN64H5',
+  alumni:'alumni',
+  news:'news-administrator-portal'
+}
+function notificationDeepLink(actionUrl:string|null,portal:string,category:string,notificationId:string,entityId:string|null) {
+  const path=typeof actionUrl==='string'&&actionUrl.startsWith('/')?(actionUrl.split('?')[0]||''):''
+  const pathScreens:Record<string,string>={
+    '/portal/academics':'n8ryobgr658oEMTCeYgb36',
+    '/portal/finance':'ak3MBFKXojSbCdfQNMTcmY',
+    '/portal/registration':'i35gZFTZ6TsRWs79uK66My',
+    '/portal/services':'f15JF4ZtrriyTb7AfMh9aG',
+    '/portal/alumni':'alumni',
+    '/portal/staff':'kVVVuJAwdeAffptTNN64H5',
+    '/portal/admissions':'kVVVuJAwdeAffptTNN64H5'
+  }
+  let screen=pathScreens[path]||portalScreens[String(portal||'').toLowerCase()]||'hFVBFKz5p94s2FkevA2BnC'
+  if(path==='/portal/academics'&&category==='attendance')screen='n8ryobgr658oEMTCeYgb36'
+  const url=new URL('/',publicAppUrl)
+  url.searchParams.set('giit',screen)
+  url.searchParams.set('giitNotification',notificationId)
+  if(category==='direct_message'&&entityId)url.searchParams.set('giitMessage',entityId)
+  if(entityId)url.searchParams.set('giitEntity',entityId)
+  return url.toString()
+}
 async function sendFcmMessage(token:string,data:Record<string,string>,accessToken:string,projectId:string) {
   const response=await fetch('https://fcm.googleapis.com/v1/projects/'+encodeURIComponent(projectId)+'/messages:send',{
     method:'POST',
@@ -84,7 +116,7 @@ async function processPushQueue() {
     for(const job of claimed.rows as Array<{notification_id:string;attempts:number}>) {
       try {
         const [notice,devices]=await Promise.all([
-          pool.query('SELECT recipient_user_id,title,message,portal,category,action_url FROM user_notifications WHERE id=$1',[job.notification_id]),
+          pool.query('SELECT recipient_user_id,title,message,portal,category,action_url,entity_id FROM user_notifications WHERE id=$1',[job.notification_id]),
           pool.query('SELECT id,token FROM user_push_devices WHERE user_id=(SELECT recipient_user_id FROM user_notifications WHERE id=$1) AND enabled=true',[job.notification_id])
         ])
         if(!notice.rowCount||!devices.rowCount) {
@@ -92,8 +124,13 @@ async function processPushQueue() {
           continue
         }
         const n=notice.rows[0]
-        const path=typeof n.action_url==='string'&&n.action_url.startsWith('/')?n.action_url:'/'
-        const url=new URL(path,publicAppUrl).toString()
+        const url=notificationDeepLink(
+          typeof n.action_url==='string'?n.action_url:null,
+          String(n.portal||''),
+          String(n.category||''),
+          job.notification_id,
+          typeof n.entity_id==='string'?n.entity_id:null
+        )
         const data={notificationId:job.notification_id,title:String(n.title).slice(0,180),body:String(n.message).slice(0,1200),portal:String(n.portal),category:String(n.category),url}
         const deliveries=await Promise.all(devices.rows.map((d:{id:string;token:string})=>sendFcmMessage(d.token,data,accessToken,account.project_id)))
         const invalid=devices.rows.filter((_:unknown,index:number)=>deliveries[index]?.invalid).map((d:{id:string})=>d.id)
