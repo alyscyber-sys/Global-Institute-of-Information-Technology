@@ -52,6 +52,8 @@ export function PortalShell({ children, active='overview', title, subtitle, onNa
  useEffect(()=>{
   if(!currentSession.authenticated||!currentSession.user?.id){setPushEnabled(false);setPushConfigured(false);setPushPromptVisible(false);return}
   let unsubscribe:(()=>void)|null=null;let active=true
+  // Show the invitation immediately after sign-in; do not wait for the status API.
+  setPushPromptVisible(true)
   void giitApi.get<{configured:boolean;enabledDevices:number}>('/me/push/status').then(async s=>{
    if(!active)return
    const ready=s.configured&&isGiitPushClientConfigured()
