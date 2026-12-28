@@ -446,7 +446,16 @@ app.post('/api/staff/contact-centre/messages',requireSession,async(req,res,next)
    await pool.query("UPDATE contact_centre_messages SET status='sent',provider_message_id=$2,gmail_thread_id=$3,sent_at=now() WHERE id=$1",[saved.rows[0].id,sent.messageId,(sent as {threadId?:string|null}).threadId||null]);
    await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','contact_centre','sent',$2)",[recipient.email,String(sent.messageId).slice(0,1000)]);
    await pool.query("INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,'contact_centre.email.sent','contact_centre_message',$2)",[req.identity!.id,saved.rows[0].id]);
-   res.status(201).json({sent:true,messageId:saved.rows[0].id,recipient:recipient.display_name})
+   let portalNotificationCreated=false;
+   if(p.data.recipientType==='student'){
+    const preview=(p.data.subject+': '+p.data.body).slice(0,1200);
+    await pool.query(`INSERT INTO user_notifications(recipient_user_id,portal,category,title,message,entity_type,entity_id,dedupe_key,action_url,sender_user_id)
+     VALUES($1,'student','direct_message',$2,$3,'contact_centre_message',$4,$5,'/portal/services',$6)
+     ON CONFLICT(dedupe_key) DO NOTHING`,
+     [recipient.id,'New message from '+req.identity!.display_name,preview,saved.rows[0].id,'contact-centre-message:'+saved.rows[0].id,req.identity!.id]);
+    portalNotificationCreated=true;
+   }
+   res.status(201).json({sent:true,messageId:saved.rows[0].id,recipient:recipient.display_name,portalNotificationCreated})
   }catch(error){
    await pool.query("UPDATE contact_centre_messages SET status='failed',failure_reason=$2 WHERE id=$1",[saved.rows[0].id,error instanceof Error?error.message:'Email delivery failed']).catch(()=>{});
    await pool.query("INSERT INTO notification_delivery_log(recipient,channel,template,status,provider_message) VALUES($1,'email','contact_centre','failed',$2)",[recipient.email,error instanceof Error?error.message:'Email delivery failed']).catch(()=>{});
