@@ -59,7 +59,7 @@ export default {
       // Cloudflare-specific directive takes precedence over generic CDN cache
       // rules and prevents stale HTML from surviving an asset deployment.
       headers.set('Cloudflare-CDN-Cache-Control', 'no-store')
-      headers.set('X-GIIT-Asset-Manifest', 'campus-news-publish-20270101')
+      headers.set('X-GIIT-Asset-Manifest', 'campus-news-email-20270102')
       return new Response(assetResponse.body, {
         status: assetResponse.status,
         statusText: assetResponse.statusText,
