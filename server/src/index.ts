@@ -2268,12 +2268,13 @@ async function queueCampusNewsEmails(db:any,article:{id:string;slug:string;headl
   const p=z.object({displayName:z.string().trim().min(2).max(100),email:z.string().trim().email().max(254),body:z.string().trim().min(3).max(2000)}).safeParse(req.body);
   if(!p.success){res.status(400).json({error:'Enter your name, a valid email address and a comment of 3Ã¢â‚¬â€œ2,000 characters.'});return}
   try{
-   const article=await pool.query("SELECT id FROM news_articles WHERE slug=$1 AND status='published' AND visibility='public' AND published_at<=now() AND (expires_at IS NULL OR expires_at>now())",[req.params.slug]);
+   const article=await pool.query("SELECT id,headline FROM news_articles WHERE slug=$1 AND status='published' AND visibility='public' AND published_at<=now() AND (expires_at IS NULL OR expires_at>now())",[req.params.slug]);
    if(!article.rowCount){res.status(404).json({error:'Published news story not found.'});return}
    const emailHash=digest(p.data.email.toLowerCase());
    const recent=await pool.query("SELECT id FROM news_comments WHERE article_id=$1 AND email_hash=$2 AND created_at>now()-interval '5 minutes' LIMIT 1",[article.rows[0].id,emailHash]);
    if(recent.rowCount){res.status(429).json({error:'A comment from this email was recently submitted. Please wait before trying again.'});return}
    const q=await pool.query("INSERT INTO news_comments(article_id,display_name,email_hash,body,status) VALUES($1,$2,$3,$4,'pending') RETURNING id,created_at",[article.rows[0].id,p.data.displayName,emailHash,p.data.body]);
+   await pool.query("SELECT giit_notify_permission('news:review','news','news_comment_pending','New comment awaiting approval',$1,'news_comment',$2::uuid,'news-comment-pending:'||$2::uuid::text,'/?giit=news-administrator-portal&giitNewsSection=Comments&giitNewsComment='||$2::uuid::text)",[p.data.displayName+' commented on “'+article.rows[0].headline+'”. Open Comments in News Administration to review.',q.rows[0].id]);
    res.status(201).json({submitted:true,commentId:q.rows[0].id,createdAt:q.rows[0].created_at,status:'pending'});
   }catch(e){next(e)}
  })

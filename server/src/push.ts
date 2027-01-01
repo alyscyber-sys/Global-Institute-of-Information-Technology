@@ -65,6 +65,7 @@ const portalScreens:Record<string,string>={
 }
 function notificationDeepLink(actionUrl:string|null,portal:string,category:string,notificationId:string,entityId:string|null) {
   if(category==='campus_news'&&typeof actionUrl==='string'&&actionUrl.startsWith('/?news='))return new URL(actionUrl,publicAppUrl).toString()
+  if(category==='news_comment_pending'){const url=new URL('/',publicAppUrl);url.searchParams.set('giit',portalScreens.news||'news-administrator-portal');url.searchParams.set('giitNewsSection','Comments');if(entityId)url.searchParams.set('giitNewsComment',entityId);return url.toString()}
   const path=typeof actionUrl==='string'&&actionUrl.startsWith('/')?(actionUrl.split('?')[0]||''):''
   const pathScreens:Record<string,string>={
     '/portal/academics':'n8ryobgr658oEMTCeYgb36',
@@ -88,7 +89,7 @@ async function sendFcmMessage(token:string,data:Record<string,string>,accessToke
   const response=await fetch('https://fcm.googleapis.com/v1/projects/'+encodeURIComponent(projectId)+'/messages:send',{
     method:'POST',
     headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},
-    body:JSON.stringify({message:{token,data,webpush:{headers:{TTL:'86400'},fcmOptions:{link:data.url}}}})
+    body:JSON.stringify({message:{token,data,webpush:{headers:{TTL:'86400'},fcm_options:{link:data.url}}}})
   })
   if(response.ok)return {success:true,invalid:false,error:''}
   const result=await response.json().catch(()=>({})) as {error?:{message?:string;status?:string;details?:Array<{errorCode?:string}>}}

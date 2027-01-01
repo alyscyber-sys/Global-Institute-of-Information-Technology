@@ -7,7 +7,7 @@ import PortalAIAssistant from './PortalAIAssistant'
 
 type Props={role:string;onNavigate?:Navigate}
 export default function NewsAdministratorPortal({role,onNavigate}:Props){
- const [section,setSection]=useState('Dashboard')
+ const [section,setSection]=useState(()=>new URLSearchParams(window.location.search).get('giitNewsSection')==='Comments'?'Comments':'Dashboard')
  const items=[['Dashboard',LayoutDashboard],['Daily publishing',Newspaper],['Articles & drafts',BookOpen],['Media library',FileImage],['Editorial review',ShieldCheck],['Public submissions',Inbox],['Comments',MessageCircle],['Publishing calendar',CalendarDays],['Team & permissions',Users],['Analytics',Activity],['GIIT AI Assistant',Bot],['Settings',Settings]] as const
  const go=(item:string)=>{setSection(item);window.dispatchEvent(new CustomEvent('giit-newsroom-section',{detail:item}))}
  return <div className="min-h-screen bg-[#f6f4f9] text-[#211238]">
