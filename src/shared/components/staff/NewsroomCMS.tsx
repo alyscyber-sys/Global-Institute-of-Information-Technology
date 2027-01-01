@@ -26,8 +26,8 @@ export function NewsroomCMS({role}:{role:string}){
    let articleId=selected?.id;
    if(articleId){await request('/articles/'+articleId,'PATCH',payload)}
    else{const created=await request<{article:Article}>('/articles','POST',payload);articleId=created.article.id}
-   await request('/articles/'+articleId+'/publish','POST');
-   setNotice('Published immediately. Campus news notifications have been queued for active GIIT accounts and opted-in devices.');
+   const published=await request<{emailRecipientsQueued:number;notificationsQueued:number}>('/articles/'+articleId+'/publish','POST');
+   setNotice('Published immediately. '+(published.notificationsQueued||0)+' campus notifications queued; '+(published.emailRecipientsQueued||0)+' institutional email recipients queued. Gmail delivery is tracked in the newsroom.');
    setSaveState('Published');reset();await load();
   }catch(e){setError(e instanceof Error?e.message:'The article could not be published. Your saved draft remains available.')}finally{setBusy(false)}
  }

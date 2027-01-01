@@ -63,7 +63,55 @@ async function sendGiitEmail(to:string,subject:string,textBody:string,htmlBody:s
  }
  if(!mailer)throw new Error('GIIT email delivery is not configured. Connect Gmail OAuth or configure SMTP.')
  return mailer.sendMail({from:mailFrom,to,subject,text:textBody,html:brandedHtml})
-}async function deliverFinanceNotice(input:{userId:string;invoiceId:string;email?:string|null;phone?:string|null;template:string;subject:string;message:string;whatsappPlaceholders?:string[]}){
+}
+let newsEmailWorkerBusy=false;
+async function processNewsEmailQueue(){
+ if(newsEmailWorkerBusy)return;
+ newsEmailWorkerBusy=true;
+ try{
+  if(!(await getGmailOAuthCredential()))return;
+  const sentToday=await pool.query("SELECT count(*)::int total FROM news_email_outbox WHERE status='sent' AND sent_at>=date_trunc('day',now())");
+  const dailyLimit=Math.max(1,Math.min(450,Number(process.env.GIIT_NEWS_GMAIL_DAILY_LIMIT||450)));
+  const remaining=dailyLimit-Number(sentToday.rows[0]?.total||0);
+  if(remaining<=0)return;
+  const batchSize=Math.min(8,remaining);
+  const claimed=await pool.query(`
+   WITH picked AS (
+    SELECT id FROM news_email_outbox
+    WHERE ((status='pending' AND available_at<=now()) OR (status='processing' AND locked_at<now()-interval '3 minutes'))
+      AND attempts<6
+    ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED
+   )
+   UPDATE news_email_outbox q SET status='processing',locked_at=now(),attempts=q.attempts+1
+   FROM picked WHERE q.id=picked.id
+   RETURNING q.id,q.article_id,q.user_id,q.recipient_email,q.attempts
+  `,[batchSize]);
+  for(const job of claimed.rows as Array<{id:string;article_id:string;user_id:string;recipient_email:string;attempts:number}>){
+   try{
+    const a=await pool.query(`SELECT a.id,a.slug,a.headline,a.summary,a.featured_image_id,m.alt_text
+     FROM news_articles a LEFT JOIN news_media m ON m.id=a.featured_image_id
+     WHERE a.id=$1 AND a.status='published' AND a.visibility='public'`,[job.article_id]);
+    if(!a.rowCount){
+     await pool.query("UPDATE news_email_outbox SET status='failed',locked_at=NULL,last_error='Article is no longer publicly published.' WHERE id=$1",[job.id]);
+     continue;
+    }
+    const article=a.rows[0],rawBase=process.env.GIIT_PUBLIC_APP_URL||'https://global-institute-of-information-technology.alyscyber.workers.dev',base=rawBase.endsWith('/')?rawBase.slice(0,-1):rawBase;
+    const articleUrl=base+'/?news='+encodeURIComponent(article.slug);
+    const safe=(v:string)=>String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    const image=article.featured_image_id?'<img src="'+base+'/api/public/news/media/'+encodeURIComponent(article.featured_image_id)+'" alt="'+safe(article.alt_text||article.headline)+'" style="display:block;width:100%;height:auto;border-radius:10px;margin:18px 0">':'';
+    const textBody=['GIIT CAMPUS NEWS','',article.headline,'',article.summary,'','Read the full report: '+articleUrl,'','Global Institute of Information Technology, Kampala, Uganda.'].join(String.fromCharCode(10));
+    const html='<div><p style="font-size:11px;font-weight:bold;letter-spacing:1.5px;color:#F28C28">GIIT CAMPUS NEWS</p><h1 style="color:#32145F;font-size:24px;line-height:1.3">'+safe(article.headline)+'</h1>'+image+'<p>'+safe(article.summary)+'</p><p style="margin:24px 0"><a href="'+articleUrl+'" style="display:inline-block;background:#32145F;color:#fff;padding:12px 20px;border-radius:7px;text-decoration:none">Read full story</a></p><p style="font-size:12px;color:#766d80">Official news from the Global Institute of Information Technology, Kampala, Uganda.</p></div>';
+    const sent=await sendGiitEmail(job.recipient_email,'GIIT News: '+article.headline,textBody,html);
+    await pool.query("UPDATE news_email_outbox SET status='sent',provider_message_id=$2,sent_at=now(),locked_at=NULL,last_error=NULL WHERE id=$1",[job.id,String(sent.messageId||'Accepted by email provider').slice(0,500)]);
+   }catch(error){
+    const message=error instanceof Error?error.message:'News email delivery failed',failed=job.attempts>=6;
+    await pool.query("UPDATE news_email_outbox SET status=$2,available_at=now()+make_interval(secs=>$3),locked_at=NULL,last_error=$4 WHERE id=$1",[job.id,failed?'failed':'pending',Math.min(21600,60*Math.pow(2,job.attempts-1)),message.slice(0,1000)]).catch(()=>{});
+   }
+  }
+ }catch(error){console.error('GIIT news email worker error',error instanceof Error?error.message:'Unknown error')}
+ finally{newsEmailWorkerBusy=false}
+}
+async function deliverFinanceNotice(input:{userId:string;invoiceId:string;email?:string|null;phone?:string|null;template:string;subject:string;message:string;whatsappPlaceholders?:string[]}){
  const channels:[string,string|null][]=[['email',input.email||null],['sms',input.phone||null],['whatsapp',input.phone||null]]
  for(const [channel,to] of channels){
   let status='pending',provider='Recipient contact or provider is not configured'
@@ -2120,6 +2168,17 @@ app.get('/api/admin/contact/analytics',requireSession,adminPermission('contact:m
  return q.rowCount||0;
 }
 
+async function queueCampusNewsEmails(db:any,article:{id:string;slug:string;headline:string;summary:string;visibility:string}):Promise<number>{
+ if(article.visibility!=='public')return 0;
+ const q=await db.query(`INSERT INTO news_email_outbox(article_id,user_id,recipient_email)
+  SELECT $1,u.id,lower(btrim(u.email)) FROM users u
+  WHERE u.status='active' AND u.verification_status='verified'
+   AND u.email IS NOT NULL AND btrim(u.email)<>''
+   AND u.email ~* '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$'
+  ON CONFLICT(article_id,user_id) DO NOTHING`,[article.id]);
+ return q.rowCount||0;
+}
+
  app.post('/api/staff/news/articles/:id/publish',requireSession,newsPermission('news:publish'),async(req,res,next)=>{
   const client=await pool.connect();
   try{
@@ -2132,9 +2191,18 @@ app.get('/api/admin/contact/analytics',requireSession,adminPermission('contact:m
    await client.query("INSERT INTO news_workflow_history(article_id,from_status,to_status,actor_id,comment) VALUES($1,$2,'published',$3,$4)",[q.rows[0].id,old.status,req.identity!.id,'Published immediately by an authorised Newsroom publisher; no approval step required.']);
    await client.query("INSERT INTO audit_log(actor_user_id,action,target_type,target_id) VALUES($1,'news.article.published','news_article',$2)",[req.identity!.id,q.rows[0].id]);
    const notificationsQueued=await queueCampusNewsNotifications(client,q.rows[0]);
+   const emailRecipientsQueued=await queueCampusNewsEmails(client,q.rows[0]);
    await client.query('COMMIT');
-   res.json({article:q.rows[0],notificationsQueued,message:'Article published immediately. Campus news notifications have been queued for active GIIT accounts.'});
+   res.json({article:q.rows[0],notificationsQueued,emailRecipientsQueued,message:'Article published immediately. Campus notifications and institutional email deliveries have been queued.'});
   }catch(e){await client.query('ROLLBACK').catch(()=>{});next(e)}finally{client.release()}
+ });
+ app.get('/api/staff/news/articles/:id/email-delivery',requireSession,newsPermission('news:read_admin'),async(req,res,next)=>{
+  try{
+   const q=await pool.query("SELECT status,count(*)::int total FROM news_email_outbox WHERE article_id=$1 GROUP BY status",[req.params.id]);
+   const totals={pending:0,processing:0,sent:0,failed:0};
+   for(const row of q.rows as Array<{status:keyof typeof totals;total:number}>){if(row.status in totals)totals[row.status]=row.total}
+   res.json({articleId:req.params.id,deliveries:totals,total:Object.values(totals).reduce((a,b)=>a+b,0)});
+  }catch(e){next(e)}
  });
  app.post('/api/staff/news/articles/:id/schedule',requireSession,newsPermission('news:schedule'),async(req,res,next)=>{
   const p=z.object({publishAt:z.string().datetime(),expiresAt:z.string().datetime().nullable().optional()}).safeParse(req.body)
@@ -2461,8 +2529,9 @@ app.patch('/api/admin/alumni/registration-requests/:id',requireSession,adminPerm
 })
 // End GIIT ALUMNI PORTAL API
 app.use((e:unknown,_req:Request,res:Response,_next:NextFunction)=>{const error=e as {type?:string;status?:number;code?:string;message?:string;name?:string};if(error?.type==='entity.parse.failed'||error instanceof SyntaxError){res.status(400).json({error:'Invalid JSON request body. Send a valid JSON object with the application/json content type.'});return}if(error?.code==='LIMIT_FILE_SIZE'){res.status(413).json({error:'The uploaded file exceeds its allowed size limit.'});return}if(error?.name==='MulterError'||error?.message?.startsWith('Only PDF, PNG, JPG and WEBP')||error?.message?.startsWith('Newsroom media accepts')||error?.message?.startsWith('Only PDF, DOCX')||error?.message?.startsWith('Digital library accepts')){res.status(400).json({error:error.message||'Invalid payment evidence file.'});return}console.error('API error',e);res.status(500).json({error:'An internal server error occurred.'})})
-const newsroomScheduler=setInterval(async()=>{try{const due=await pool.query("UPDATE news_articles SET status='published',published_at=now(),updated_at=now() WHERE status='scheduled' AND publish_at<=now() RETURNING id,slug,headline,summary,visibility");for(const a of due.rows){await pool.query("INSERT INTO news_workflow_history(article_id,from_status,to_status,comment) VALUES($1,'scheduled','published','Automatically published by GIIT newsroom scheduler')",[a.id]);await pool.query("INSERT INTO audit_log(action,target_type,target_id) VALUES('news.article.auto_published','news_article',$1)",[a.id]);await queueCampusNewsNotifications(pool,a)}const expired=await pool.query("UPDATE news_articles SET status='archived',archived_at=now(),updated_at=now() WHERE status='published' AND expires_at IS NOT NULL AND expires_at<=now() RETURNING id");for(const a of expired.rows){await pool.query("INSERT INTO news_workflow_history(article_id,from_status,to_status,comment) VALUES($1,'published','archived','Automatically archived after expiry')",[a.id]);await pool.query("INSERT INTO audit_log(action,target_type,target_id) VALUES('news.article.auto_archived','news_article',$1)",[a.id])}}catch(e){console.error('GIIT newsroom scheduler error',e)}},30000);newsroomScheduler.unref()
+const newsroomScheduler=setInterval(async()=>{try{const due=await pool.query("UPDATE news_articles SET status='published',published_at=now(),updated_at=now() WHERE status='scheduled' AND publish_at<=now() RETURNING id,slug,headline,summary,visibility");for(const a of due.rows){await pool.query("INSERT INTO news_workflow_history(article_id,from_status,to_status,comment) VALUES($1,'scheduled','published','Automatically published by GIIT newsroom scheduler')",[a.id]);await pool.query("INSERT INTO audit_log(action,target_type,target_id) VALUES('news.article.auto_published','news_article',$1)",[a.id]);await queueCampusNewsNotifications(pool,a);await queueCampusNewsEmails(pool,a)}const expired=await pool.query("UPDATE news_articles SET status='archived',archived_at=now(),updated_at=now() WHERE status='published' AND expires_at IS NOT NULL AND expires_at<=now() RETURNING id");for(const a of expired.rows){await pool.query("INSERT INTO news_workflow_history(article_id,from_status,to_status,comment) VALUES($1,'published','archived','Automatically archived after expiry')",[a.id]);await pool.query("INSERT INTO audit_log(action,target_type,target_id) VALUES('news.article.auto_archived','news_article',$1)",[a.id])}}catch(e){console.error('GIIT newsroom scheduler error',e)}},30000);newsroomScheduler.unref()
 startGiitPushWorker()
+const newsEmailWorker=setInterval(()=>void processNewsEmailQueue(),15000);newsEmailWorker.unref();void processNewsEmailQueue()
 const port=Number(process.env.PORT||4000);app.listen(port,()=>console.log('GIIT API listening on '+port))
 process.on('SIGTERM',()=>{void pool.end().finally(()=>process.exit(0))})
 
