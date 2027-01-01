@@ -12,13 +12,20 @@ export class AuthServiceError extends Error {
 }
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
+  const controller = new AbortController()
+  const timeout = window.setTimeout(() => controller.abort(), 10000)
   try {
     response = await fetch(`${API_BASE}${path}`, {
-      ...init, credentials: 'include',
+      ...init, credentials: 'include', signal: controller.signal,
       headers: { Accept: 'application/json', ...init?.headers },
     })
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new AuthServiceError('The GIIT authentication service took too long to respond. You can retry or contact GIIT ICT support.')
+    }
     throw new AuthServiceError('The GIIT authentication service cannot be reached. Please try again later.')
+  } finally {
+    window.clearTimeout(timeout)
   }
   if (!response.ok) {
     const status = response.status

@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { ArrowRight, Search, GraduationCap, BookOpen, FlaskConical, CalendarDays, Newspaper, Users, Laptop, Building2, ChevronRight } from 'lucide-react'
 import { SiteHeader } from '../shared/components/SiteHeader'
 import { SiteFooter } from '../shared/components/SiteFooter'
@@ -18,6 +18,8 @@ export default function Home({onNavigate,onSearchProgrammes}:Props) {
  const [query,setQuery]=useState('')
  const [finder,setFinder]=useState('Prospective student')
  const [keyword,setKeyword]=useState('')
+ const [latestNews,setLatestNews]=useState<{slug:string;headline:string;summary:string;published_at:string}|null>(null)
+ useEffect(()=>{const load=async()=>{try{const r=await fetch('/api/public/news?limit=1');if(r.ok){const data=await r.json();setLatestNews(data.articles?.[0]||null)}}catch{}};void load();const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void load()},60000);return()=>window.clearInterval(timer)},[])
  const submitSearch=(e:React.FormEvent)=>{e.preventDefault();onSearchProgrammes?.(query);onNavigate?.('programmes')}
  const findInfo=()=>{ if(finder==='Prospective student') onNavigate?.('admissions'); else if(finder==='Current student'||finder==='Staff member') onNavigate?.('portal'); else if(finder==='Researcher or partner') onNavigate?.('research'); else onNavigate?.('contact',keyword) }
  return <div className="min-h-screen bg-paper text-ink">
@@ -78,8 +80,8 @@ export default function Home({onNavigate,onSearchProgrammes}:Props) {
   </section>
   <section className="border-y border-line bg-surface">
    <div className="mx-auto grid max-w-7xl gap-8 px-4 py-14 sm:px-8 md:grid-cols-2">
-    <div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#F28C28]">Happening at GIIT</p><h2 className="mt-3 font-serif text-2xl font-semibold">University news & stories</h2><p className="mt-3 text-sm leading-6 text-muted">Official announcements and campus stories will appear here as they are published by the university communications team.</p><button onClick={()=>onNavigate?.('news')} className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-brand">Visit news centre <ArrowRight size={15}/></button></div>
-    <div className="rounded-xl border border-dashed border-line bg-paper p-7"><Newspaper className="h-8 w-8 text-muted"/><h3 className="mt-3 font-semibold">News centre is being prepared</h3><p className="mt-2 text-sm text-muted">No unverified announcements or events are displayed as official GIIT news.</p></div>
+    <div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#F28C28]">Happening at GIIT</p><h2 className="mt-3 font-serif text-2xl font-semibold">University news & stories</h2><p className="mt-3 text-sm leading-6 text-muted">New announcements and campus stories are published directly to the GIIT News Centre. The latest story is previewed here, with the full newsroom available at any time.</p><button onClick={()=>onNavigate?.('news')} className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-brand">Visit news centre <ArrowRight size={15}/></button></div>
+    <div className="rounded-xl border border-line bg-paper p-7"><Newspaper className="h-8 w-8 text-brand"/>{latestNews?<><p className="mt-3 text-[10px] font-bold uppercase tracking-[.18em] text-[#F28C28]">Latest campus update</p><h3 className="mt-2 font-serif text-xl font-semibold">{latestNews.headline}</h3><p className="mt-2 text-sm leading-6 text-muted">{latestNews.summary}</p><button onClick={()=>window.location.assign("/?news="+encodeURIComponent(latestNews.slug))} className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-brand">Read latest story <ArrowRight size={15}/></button></>:<><h3 className="mt-3 font-semibold">University news</h3><p className="mt-2 text-sm text-muted">New campus announcements and stories will appear here immediately after publication.</p></>}</div>
    </div>
   </section>
   <SiteFooter onNavigate={onNavigate}/>

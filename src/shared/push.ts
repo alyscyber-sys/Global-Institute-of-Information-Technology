@@ -1,4 +1,4 @@
-import type { MessagePayload } from '@firebase/messaging'
+import type { MessagePayload } from 'firebase/messaging'
 
 const env=import.meta.env
 // These are Firebase's public web-app settings (not service-account credentials).
@@ -19,14 +19,14 @@ export function isGiitPushClientConfigured(){return configured}
 
 async function getApp(){
   if(!configured)throw new Error('GIIT push notifications are not configured yet.')
-  const sdk=await import('@firebase/app')
+  const sdk=await import('firebase/app')
   return sdk.getApps().length?sdk.getApp():sdk.initializeApp(config)
 }
 
 async function supportedMessaging(){
   if(!configured||typeof window==='undefined'||!('serviceWorker'in navigator))return null
   try{
-    const sdk=await import('@firebase/messaging')
+    const sdk=await import('firebase/messaging')
     if(!(await sdk.isSupported()))return null
     return sdk.getMessaging(await getApp())
   }catch{return null}
@@ -42,7 +42,7 @@ export async function requestGiitPushToken():Promise<string|null>{
   const permissionRequest=Notification.permission==='default'?Notification.requestPermission():Promise.resolve(Notification.permission)
   const permission=await permissionRequest
   if(permission!=='granted')throw new Error(permission==='denied'?'Browser notifications are blocked. Enable them in your browser settings.':'Notification permission was not granted.')
-  const sdk=await import('@firebase/messaging')
+  const sdk=await import('firebase/messaging')
   const messaging=await supportedMessaging()
   if(!messaging)throw new Error('Push notifications are not supported in this browser or device.')
   const registration=await serviceWorkerRegistration()
@@ -51,7 +51,7 @@ export async function requestGiitPushToken():Promise<string|null>{
 }
 
 export async function disableGiitPushToken():Promise<string|null>{
-  const sdk=await import('@firebase/messaging')
+  const sdk=await import('firebase/messaging')
   const messaging=await supportedMessaging()
   if(!messaging)return null
   const registration=await serviceWorkerRegistration()
@@ -61,7 +61,7 @@ export async function disableGiitPushToken():Promise<string|null>{
 }
 
 export async function listenForGiitPush(onPush:(payload:MessagePayload)=>void):Promise<(()=>void)|null>{
-  const sdk=await import('@firebase/messaging')
+  const sdk=await import('firebase/messaging')
   const messaging=await supportedMessaging()
   if(!messaging)return null
   return sdk.onMessage(messaging,onPush)

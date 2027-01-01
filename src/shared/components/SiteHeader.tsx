@@ -11,7 +11,7 @@ type Props = {
 export function SiteHeader({ active = 'home', onNavigate }: Props) {
   const [open, setOpen] = useState(false)
   const links: { id: Route; label: string; to?: Route }[] = [
-    { id: 'about', label: 'Information Centre' },
+
     { id: 'alumni', label: 'Alumni' },
   ]
   return (

@@ -316,7 +316,7 @@ class GiitStartupErrorBoundary extends React.Component<
   render() {
     if (this.state.error) {
       return (
-        <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, boxSizing: 'border-box', background: '#100e18', color: '#f8f5fc', fontFamily: 'system-ui,sans-serif' }}>
+        <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, boxSizing: 'border-box', background: '#100e18', color: '#f8f5fc', fontFamily: 'Roboto,ui-sans-serif,system-ui,sans-serif' }}>
           <section role="alert" style={{ width: 'min(100%,560px)', padding: 28, border: '1px solid #59456f', borderRadius: 18, background: '#1b1725', boxShadow: '0 24px 70px rgba(0,0,0,.3)' }}>
             <p style={{ color: '#f28c28', fontSize: 12, fontWeight: 800, letterSpacing: '.16em' }}>GIIT DIGITAL CAMPUS</p>
             <h1 style={{ fontSize: 24, margin: '12px 0' }}>The page could not finish loading</h1>

@@ -64,6 +64,7 @@ const portalScreens:Record<string,string>={
   news:'news-administrator-portal'
 }
 function notificationDeepLink(actionUrl:string|null,portal:string,category:string,notificationId:string,entityId:string|null) {
+  if(category==='campus_news'&&typeof actionUrl==='string'&&actionUrl.startsWith('/?news='))return new URL(actionUrl,publicAppUrl).toString()
   const path=typeof actionUrl==='string'&&actionUrl.startsWith('/')?(actionUrl.split('?')[0]||''):''
   const pathScreens:Record<string,string>={
     '/portal/academics':'n8ryobgr658oEMTCeYgb36',
