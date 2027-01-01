@@ -2164,7 +2164,7 @@ app.get('/api/admin/contact/analytics',requireSession,adminPermission('contact:m
  })
  async function queueCampusNewsNotifications(db:any,article:{id:string;slug:string;headline:string;summary:string;visibility:string}):Promise<number>{
  if(article.visibility!=='public')return 0;
- const q=await db.query("INSERT INTO user_notifications(recipient_user_id,portal,category,title,message,entity_type,entity_id,dedupe_key,action_url) SELECT u.id,'campus','campus_news',$2,$3,'news_article',$1,'campus-news:'||$1::text||':'||u.id::text,'/?news='||$4 FROM users u WHERE u.status='active' ON CONFLICT(dedupe_key) DO NOTHING",[article.id,article.headline,article.summary,article.slug]);
+ const q=await db.query("INSERT INTO user_notifications(recipient_user_id,portal,category,title,message,entity_type,entity_id,dedupe_key,action_url) SELECT u.id,'campus','campus_news',$2,$3,'news_article',$1,'campus-news:'||$1::uuid::text||':'||u.id::text,'/?news='||$4 FROM users u WHERE u.status='active' ON CONFLICT(dedupe_key) DO NOTHING",[article.id,article.headline,article.summary,article.slug]);
  return q.rowCount||0;
 }
 
