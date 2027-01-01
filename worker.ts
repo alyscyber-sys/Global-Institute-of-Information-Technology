@@ -36,7 +36,9 @@ export default {
     const assetRequest = isDocumentRequest
       ? (() => {
           const freshUrl = new URL(request.url)
-          freshUrl.searchParams.set('__giit_document', crypto.randomUUID())
+          // Cache rules may ignore query strings. Use a unique internal SPA path
+          // so the asset binding must resolve the current index.html manifest.
+          freshUrl.pathname = '/__giit_document_' + crypto.randomUUID()
           return new Request(freshUrl.toString(), request)
         })()
       : request
@@ -57,6 +59,7 @@ export default {
       // Cloudflare-specific directive takes precedence over generic CDN cache
       // rules and prevents stale HTML from surviving an asset deployment.
       headers.set('Cloudflare-CDN-Cache-Control', 'no-store')
+      headers.set('X-GIIT-Asset-Manifest', 'campus-news-publish-20270101')
       return new Response(assetResponse.body, {
         status: assetResponse.status,
         statusText: assetResponse.statusText,
