@@ -2171,10 +2171,10 @@ app.get('/api/admin/contact/analytics',requireSession,adminPermission('contact:m
 async function queueCampusNewsEmails(db:any,article:{id:string;slug:string;headline:string;summary:string;visibility:string}):Promise<number>{
  if(article.visibility!=='public')return 0;
  const q=await db.query(`INSERT INTO news_email_outbox(article_id,user_id,recipient_email)
-  SELECT $1,u.id,lower(btrim(u.email)) FROM users u
-  WHERE u.status='active' AND u.verification_status='verified'
-   AND u.email IS NOT NULL AND btrim(u.email)<>''
+  SELECT DISTINCT ON (lower(btrim(u.email))) $1,u.id,lower(btrim(u.email)) FROM users u
+  WHERE u.status='active' AND u.email IS NOT NULL AND btrim(u.email)<>''
    AND u.email ~* '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$'
+  ORDER BY lower(btrim(u.email)),u.id
   ON CONFLICT(article_id,user_id) DO NOTHING`,[article.id]);
  return q.rowCount||0;
 }
